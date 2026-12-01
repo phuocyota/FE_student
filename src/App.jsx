@@ -22,6 +22,9 @@ import TeacherTest from "./pages/TeacherTest";
 import ProtectedRoute from "./components/ProtectedRoute";
 import CertificateView from "./components/profile/CertificateView";
 import ExamRandom from "./pages/ExamRandom";
+import AdminRoute from "./components/admin/AdminRoute";
+import AdminLogin from "./pages/admin/AdminLogin";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 
 import { Toaster } from "react-hot-toast";
 
@@ -36,7 +39,8 @@ const App = () => {
     location.pathname.startsWith("/golden-bell-arena") ||
     // Student game room uses the full screen so the question and all answers fit without scrolling.
     /^\/golden-bell\/[^/]+/.test(location.pathname) ||
-    location.pathname.startsWith("/teacher");
+    location.pathname.startsWith("/teacher") ||
+    location.pathname.toLowerCase().startsWith("/admin");
 
   return (
     <div className="min-h-screen px-safe pb-safe">
@@ -79,6 +83,8 @@ const App = () => {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/login/random-exam" element={<ExamRandom />} />
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
 
           {/* EXAM LIST */}
           <Route path="/exam-set/:examSetId" element={<ExamList />} />

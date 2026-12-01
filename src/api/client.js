@@ -92,14 +92,14 @@ const buildUrl = (path) => {
 };
 
 export const apiRequest = async (path, options = {}) => {
-  const { skipAuth, ...requestOptions } = options;
+  const { skipAuth, token, ...requestOptions } = options;
   const response = await fetch(buildUrl(path), {
     headers: {
       "Content-Type": "application/json",
       ...(requestOptions.headers || {}),
     },
     ...requestOptions,
-  }, skipAuth ? null : undefined);
+  }, skipAuth ? null : token);
 
   return parseResponse(response);
 };
