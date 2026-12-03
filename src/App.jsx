@@ -25,6 +25,7 @@ import ExamRandom from "./pages/ExamRandom";
 import AdminRoute from "./components/admin/AdminRoute";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminExamSetView from "./pages/admin/AdminExamSetView";
 
 import { Toaster } from "react-hot-toast";
 
@@ -85,6 +86,7 @@ const App = () => {
           <Route path="/login/random-exam" element={<ExamRandom />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+          <Route path="/admin/exam-sets/:examSetId" element={<AdminRoute><AdminExamSetView /></AdminRoute>} />
 
           {/* EXAM LIST */}
           <Route path="/exam-set/:examSetId" element={<ExamList />} />

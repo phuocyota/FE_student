@@ -66,3 +66,31 @@ export const listAdminZoneOptions = async (signal) => {
 
   return zones.sort((first, second) => first.name.localeCompare(second.name, "vi"));
 };
+
+// Lấy toàn bộ bộ đề (duyệt hết các trang) để tìm đề chưa phân loại
+export const listAllAdminExamSets = async (signal) => {
+  const examSets = [];
+  let page = 1;
+  let result;
+  do {
+    const query = new URLSearchParams({ page, size: 100 });
+    const response = await adminRequest(`${API.ADMIN.EXAM_SET}?${query}`, { signal });
+    result = normalizeAdminPagination(response);
+    examSets.push(...result.rows);
+    page += 1;
+  } while (page <= result.pageCount);
+
+  return examSets;
+};
+
+// Chi tiết bộ đề (thông tin chung + danh sách đề con) cho trang admin
+export const getAdminExamSetDetail = async (id, signal) => {
+  const response = await adminRequest(API.ADMIN.EXAM_SET_DETAIL(id), { signal });
+  return response?.data;
+};
+
+// Toàn bộ câu hỏi, đáp án của một đề con (question bank)
+export const getAdminQuestionBankQuestions = async (id, signal) => {
+  const response = await adminRequest(API.ADMIN.QUESTION_BANK_QUESTIONS(id), { signal });
+  return response?.data;
+};

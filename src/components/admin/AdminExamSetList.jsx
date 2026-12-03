@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { Eye } from "lucide-react";
+import { Link } from "react-router-dom";
 import { getGrades } from "../../api/grade";
+import { listAllAdminExamSets } from "../../api/admin";
 
 const inputClass = "min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-emerald-600";
 
@@ -24,6 +26,25 @@ export default function AdminExamSetList() {
   const [state, setState] = useState({ status: "loading" });
   const [search, setSearch] = useState("");
   const [retry, setRetry] = useState(0);
+  const [unclassified, setUnclassified] = useState({ status: "loading" });
+  const [unclassifiedRetry, setUnclassifiedRetry] = useState(0);
+
+  // Đề chưa phân loại: không gắn lớp nào nên API grade không trả về
+  useEffect(() => {
+    const controller = new AbortController();
+    listAllAdminExamSets(controller.signal)
+      .then((examSets) => {
+        if (controller.signal.aborted) return;
+        const rows = examSets
+          .filter((exam) => !exam.classId && !(exam.classIds?.length > 0))
+          .sort((first, second) => (first.name || "").localeCompare(second.name || "", "vi"));
+        setUnclassified({ status: "done", rows });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setUnclassified({ status: "error", message: error.message });
+      });
+    return () => controller.abort();
+  }, [unclassifiedRetry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,6 +81,14 @@ export default function AdminExamSetList() {
 
   const totalExamSets = filtered.reduce((sum, item) => sum + countExamSets(item.subjects), 0);
 
+  const unclassifiedRows = useMemo(() => {
+    if (unclassified.status !== "done") return [];
+    const keyword = normalizeText(search.trim());
+    return keyword
+      ? unclassified.rows.filter((exam) => normalizeText(exam.name).includes(keyword))
+      : unclassified.rows;
+  }, [unclassified, search]);
+
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -73,6 +102,50 @@ export default function AdminExamSetList() {
           className={`${inputClass} w-full sm:w-72`}
         />
       </div>
+
+      <details open={Boolean(search.trim())} className="rounded-lg border border-amber-300 bg-amber-50/60">
+        <summary className="cursor-pointer px-4 py-3 font-semibold text-amber-900">
+          Chưa phân loại
+          <span className="ml-2 text-sm font-normal text-amber-800">
+            {unclassified.status === "done" ? `${unclassifiedRows.length} đề chưa gắn lớp` : unclassified.status === "loading" ? "Đang tải…" : "Lỗi tải"}
+          </span>
+        </summary>
+        <div className="border-t border-amber-200 bg-white px-4 py-3">
+          {unclassified.status === "error" && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-800">
+              <span>{unclassified.message}</span>
+              <button type="button" className="font-semibold underline" onClick={() => {
+                setUnclassified({ status: "loading" });
+                setUnclassifiedRetry((attempt) => attempt + 1);
+              }}>Thử lại</button>
+            </div>
+          )}
+          {unclassified.status === "done" && unclassifiedRows.length === 0 && (
+            <p className="text-sm text-slate-500">Không có đề chưa phân loại.</p>
+          )}
+          {unclassifiedRows.length > 0 && (
+            <ul className="space-y-1">
+              {unclassifiedRows.map((exam) => (
+                <li key={exam.id} className="flex items-center justify-between gap-3 rounded px-2 py-1 text-sm hover:bg-amber-50">
+                  <span className="min-w-0 wrap-anywhere">
+                    {exam.name || "(Chưa đặt tên)"}
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-xs font-semibold ${exam.status === "published" ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+                      {exam.status === "published" ? "Đã xuất bản" : "Nháp"}
+                    </span>
+                  </span>
+                  <Link
+                    to={`/admin/exam-sets/${exam.id}`}
+                    aria-label={`Xem ${exam.name}`}
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-800 hover:underline"
+                  >
+                    <Eye aria-hidden="true" size={14} /> Xem
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </details>
 
       {state.status === "loading" && <p role="status" className="py-5 text-sm text-slate-600">Đang tải danh sách…</p>}
       {state.status === "error" && (
@@ -112,15 +185,13 @@ export default function AdminExamSetList() {
                           {subject.examSets.map((exam) => (
                             <li key={exam.id} className="flex items-center justify-between gap-3 rounded px-2 py-1 text-sm hover:bg-emerald-50/50">
                               <span className="min-w-0 wrap-anywhere">{exam.title || "(Chưa đặt tên)"}</span>
-                              <a
-                                href={`/exam-set-detail/${exam.id}`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <Link
+                                to={`/admin/exam-sets/${exam.id}`}
                                 aria-label={`Xem ${exam.title}`}
                                 className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-800 hover:underline"
                               >
-                                Xem <ExternalLink aria-hidden="true" size={14} />
-                              </a>
+                                <Eye aria-hidden="true" size={14} /> Xem
+                              </Link>
                             </li>
                           ))}
                         </ul>
