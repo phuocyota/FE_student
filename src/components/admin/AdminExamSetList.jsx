@@ -29,15 +29,13 @@ export default function AdminExamSetList() {
   const [unclassified, setUnclassified] = useState({ status: "loading" });
   const [unclassifiedRetry, setUnclassifiedRetry] = useState(0);
 
-  // Đề chưa phân loại: không gắn lớp nào nên API grade không trả về
+  // Tải toàn bộ đề; đề nào API grade không trả về (không gắn lớp, hoặc lớp thiếu khối/môn) là chưa phân loại
   useEffect(() => {
     const controller = new AbortController();
     listAllAdminExamSets(controller.signal)
       .then((examSets) => {
         if (controller.signal.aborted) return;
-        const rows = examSets
-          .filter((exam) => !exam.classId && !(exam.classIds?.length > 0))
-          .sort((first, second) => (first.name || "").localeCompare(second.name || "", "vi"));
+        const rows = [...examSets].sort((first, second) => (first.name || "").localeCompare(second.name || "", "vi"));
         setUnclassified({ status: "done", rows });
       })
       .catch((error) => {
@@ -82,12 +80,14 @@ export default function AdminExamSetList() {
   const totalExamSets = filtered.reduce((sum, item) => sum + countExamSets(item.subjects), 0);
 
   const unclassifiedRows = useMemo(() => {
-    if (unclassified.status !== "done") return [];
+    if (unclassified.status !== "done" || state.status !== "done") return [];
+    const classifiedIds = new Set(
+      state.grades.flatMap((item) => (item.subjects || []).flatMap((subject) => (subject.examSets || []).map((exam) => exam.id))),
+    );
     const keyword = normalizeText(search.trim());
-    return keyword
-      ? unclassified.rows.filter((exam) => normalizeText(exam.name).includes(keyword))
-      : unclassified.rows;
-  }, [unclassified, search]);
+    return unclassified.rows.filter((exam) =>
+      !classifiedIds.has(exam.id) && (!keyword || normalizeText(exam.name).includes(keyword)));
+  }, [unclassified, state, search]);
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -107,7 +107,7 @@ export default function AdminExamSetList() {
         <summary className="cursor-pointer px-4 py-3 font-semibold text-amber-900">
           Chưa phân loại
           <span className="ml-2 text-sm font-normal text-amber-800">
-            {unclassified.status === "done" ? `${unclassifiedRows.length} đề chưa gắn lớp` : unclassified.status === "loading" ? "Đang tải…" : "Lỗi tải"}
+            {unclassified.status === "error" ? "Lỗi tải" : unclassified.status === "done" && state.status === "done" ? `${unclassifiedRows.length} đề không nằm trong khối/môn nào` : "Đang tải…"}
           </span>
         </summary>
         <div className="border-t border-amber-200 bg-white px-4 py-3">
@@ -129,6 +129,9 @@ export default function AdminExamSetList() {
                 <li key={exam.id} className="flex items-center justify-between gap-3 rounded px-2 py-1 text-sm hover:bg-amber-50">
                   <span className="min-w-0 wrap-anywhere">
                     {exam.name || "(Chưa đặt tên)"}
+                    {(exam.classIds?.length > 0 || exam.classId) && (
+                      <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-800">Có lớp nhưng lớp thiếu khối/môn</span>
+                    )}
                     <span className={`ml-2 rounded px-1.5 py-0.5 text-xs font-semibold ${exam.status === "published" ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
                       {exam.status === "published" ? "Đã xuất bản" : "Nháp"}
                     </span>
