@@ -1,8 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileUp, Trash2 } from "lucide-react";
 import { buildAssetUrl } from "../../api/client";
-import { getAdminExamSetDetail, getAdminQuestionBankQuestions } from "../../api/admin";
+import {
+  getAdminExamSetDetail,
+  getAdminQuestionBankQuestions,
+  importAdminQuestionBankPdf,
+  removeAdminQuestionBankResource,
+} from "../../api/admin";
 import { getQuestionAnswerOptions } from "../../utils/questionContent";
 
 // Hiển thị nội dung theo loại (chữ, ảnh, âm thanh)
@@ -17,8 +22,26 @@ function Content({ type, value, className = "" }) {
   return <p className={`whitespace-pre-wrap ${className}`}>{value}</p>;
 }
 
+// Ghép các phần nội dung của một đáp án theo nextContent (đáp án nhiều phần: chữ + ảnh)
+const buildAnswerParts = (answer, answersById) => {
+  const parts = [];
+  const visited = new Set();
+  let current = answer;
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    parts.push(current);
+    current = current.nextContent ? answersById.get(current.nextContent) : null;
+  }
+  return parts;
+};
+
 function QuestionItem({ question, index }) {
   const answers = getQuestionAnswerOptions(question);
+  const answersById = new Map((question.answers || []).map((answer) => [answer.id, answer]));
+  // API mới trả "chain" gồm phần gốc + các phần nối tiếp (thường là hình ảnh của câu hỏi)
+  const questionParts = question.chain?.length > 0
+    ? question.chain
+    : [{ id: question.id, contentType: question.contentType, content: question.content }];
   return (
     <li className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -26,7 +49,11 @@ function QuestionItem({ question, index }) {
         {question.type && <span className="rounded bg-slate-100 px-1.5 py-0.5">{question.type}</span>}
         {question.point != null && <span>{question.point} điểm</span>}
       </div>
-      <Content type={question.contentType} value={question.content} className="text-sm text-slate-900" />
+      <div className="space-y-2">
+        {questionParts.map((part) => (
+          <Content key={part.id} type={part.contentType} value={part.content} className="text-sm text-slate-900" />
+        ))}
+      </div>
       {answers.length > 0 && (
         <ol className="mt-3 space-y-2">
           {answers.map((answer, answerIndex) => (
@@ -35,7 +62,11 @@ function QuestionItem({ question, index }) {
               className={`flex items-start gap-2 rounded border px-3 py-2 text-sm ${answer.isCorrect ? "border-emerald-400 bg-emerald-50" : "border-slate-200"}`}
             >
               <span className="font-semibold text-slate-600">{String.fromCharCode(65 + answerIndex)}.</span>
-              <Content type={answer.contentType} value={answer.content} className="min-w-0 flex-1" />
+              <div className="min-w-0 flex-1 space-y-1">
+                {buildAnswerParts(answer, answersById).map((part) => (
+                  <Content key={part.id} type={part.contentType} value={part.content} />
+                ))}
+              </div>
               {answer.isCorrect && <CheckCircle2 aria-label="Đáp án đúng" className="shrink-0 text-emerald-700" size={18} />}
             </li>
           ))}
@@ -51,6 +82,93 @@ function QuestionList({ questions }) {
     <ol className="space-y-3">
       {sorted.map((question, index) => <QuestionItem key={question.id} question={question} index={index} />)}
     </ol>
+  );
+}
+
+const toolButtonClass = "inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+
+// Thanh thao tác cho đề đang chọn: tải PDF (thêm câu) và xoá tài nguyên
+function QuestionBankTools({ bank, onChanged }) {
+  const fileInputRef = useRef(null);
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState(null);
+
+  const handleImportPdf = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setMessage({ type: "error", text: "Chỉ chấp nhận file .pdf." });
+      return;
+    }
+    const current = bank.totalQuestions ?? 0;
+    if (current > 0 && !window.confirm(
+      "Đề \"" + bank.title + "\" đang có " + current + " câu. File PDF sẽ được THÊM VÀO (không thay thế câu cũ). Tiếp tục?",
+    )) return;
+
+    setBusy("import");
+    setMessage(null);
+    try {
+      const result = await importAdminQuestionBankPdf(bank.id, file);
+      setMessage({
+        type: "success",
+        text: "Đã import " + (result?.questions?.length ?? 0) + " câu. Đề hiện có " + (result?.totalQuestions ?? "?") + " câu.",
+      });
+      onChanged();
+    } catch (error) {
+      setMessage({ type: "error", text: error.message });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const handleRemoveResource = async () => {
+    if (!window.confirm(
+      "Xoá TOÀN BỘ câu hỏi, đáp án của đề \"" + bank.title + "\"? Đề vẫn được giữ trong bộ đề. Không thể hoàn tác.",
+    )) return;
+
+    setBusy("remove");
+    setMessage(null);
+    try {
+      await removeAdminQuestionBankResource(bank.id);
+      setMessage({ type: "success", text: "Đã xoá tài nguyên đề thi." });
+      onChanged();
+    } catch (error) {
+      setMessage({ type: "error", text: error.message });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input ref={fileInputRef} type="file" accept=".pdf,application/pdf" hidden onChange={handleImportPdf} />
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => fileInputRef.current?.click()}
+          className={toolButtonClass + " border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"}
+        >
+          <FileUp aria-hidden="true" size={16} />
+          {busy === "import" ? "Đang import…" : "Tải đề PDF (thêm câu)"}
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={handleRemoveResource}
+          className={toolButtonClass + " border-red-200 bg-white text-red-700 hover:bg-red-50"}
+        >
+          <Trash2 aria-hidden="true" size={16} />
+          {busy === "remove" ? "Đang xoá…" : "Xoá tài nguyên"}
+        </button>
+      </div>
+      {message && (
+        <p role={message.type === "error" ? "alert" : "status"} className={"text-sm " + (message.type === "error" ? "text-red-700" : "text-emerald-800")}>
+          {message.text}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -104,6 +222,8 @@ export default function AdminExamSetView() {
   const { examSetId } = useParams();
   const [state, setState] = useState({ status: "loading" });
   const [selectedId, setSelectedId] = useState(null);
+  // Tăng khi import/xoá để tải lại bộ đề và câu hỏi
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,16 +231,18 @@ export default function AdminExamSetView() {
       .then((data) => {
         if (controller.signal.aborted) return;
         setState({ status: "done", data });
-        setSelectedId(data?.questionBanks?.[0]?.id ?? null);
+        setSelectedId((current) =>
+          data?.questionBanks?.some((bank) => bank.id === current) ? current : data?.questionBanks?.[0]?.id ?? null);
       })
       .catch((error) => {
         if (!controller.signal.aborted) setState({ status: "error", message: error.message });
       });
     return () => controller.abort();
-  }, [examSetId]);
+  }, [examSetId, version]);
 
   const examSet = state.data;
   const questionBanks = examSet?.questionBanks || [];
+  const selectedBank = questionBanks.find((bank) => bank.id === selectedId);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -167,7 +289,10 @@ export default function AdminExamSetView() {
                     </button>
                   ))}
                 </div>
-                {selectedId && <QuestionBankView key={selectedId} questionBankId={selectedId} />}
+                {selectedBank && (
+                  <QuestionBankTools key={selectedBank.id} bank={selectedBank} onChanged={() => setVersion((value) => value + 1)} />
+                )}
+                {selectedId && <QuestionBankView key={selectedId + "-" + version} questionBankId={selectedId} />}
               </>
             )}
           </>

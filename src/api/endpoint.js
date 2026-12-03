@@ -12,6 +12,8 @@ export const API = {
     EXAM_SET: `${API_BASE_URL}/exam-set`,
     EXAM_SET_DETAIL: (id) => `${API_BASE_URL}/exam-set/${encodeURIComponent(id)}`,
     QUESTION_BANK_QUESTIONS: (id) => `${API_BASE_URL}/question-bank/${encodeURIComponent(id)}/questions`,
+    QUESTION_BANK_RESOURCE: (id) => `${API_BASE_URL}/question-bank/${encodeURIComponent(id)}/resource`,
+    QUESTION_BANK_IMPORT_PDF: (id) => `${API_BASE_URL}/question-bank/${encodeURIComponent(id)}/import-pdf`,
   },
   GRADE: {
     GET_ALL: `${API_BASE_URL}/grade?isGetAllDetail=true`,

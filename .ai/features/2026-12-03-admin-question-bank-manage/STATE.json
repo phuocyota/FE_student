@@ -1,0 +1,12 @@
+{
+  "feature_id": "2026-12-03-admin-question-bank-manage",
+  "project": "fe_kidostudent",
+  "requirement": "done",
+  "analysis": "done",
+  "design": "done",
+  "development": "done",
+  "approval": "approved",
+  "developer_marker": "AGENTS.md_absent",
+  "assigned_developer": "claude",
+  "session_summary": "SESSION_SUMMARY.md (repository root)"
+}

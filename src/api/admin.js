@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, fetch, parseResponse } from "./client";
 import { API } from "./endpoint";
 import { normalizeAdminPagination } from "../utils/adminPagination";
 import { ADMIN_TOKEN_KEY } from "../utils/adminSession";
@@ -93,4 +93,31 @@ export const getAdminExamSetDetail = async (id, signal) => {
 export const getAdminQuestionBankQuestions = async (id, signal) => {
   const response = await adminRequest(API.ADMIN.QUESTION_BANK_QUESTIONS(id), { signal });
   return response?.data;
+};
+
+// Xoá toàn bộ câu hỏi, đáp án, phần của một đề (đề vẫn nằm trong bộ đề)
+export const removeAdminQuestionBankResource = (id) =>
+  adminRequest(API.ADMIN.QUESTION_BANK_RESOURCE(id), { method: "DELETE" });
+
+// Import đề từ PDF: backend THÊM câu mới vào đề, không xoá câu cũ
+export const importAdminQuestionBankPdf = async (id, file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  try {
+    const response = await fetch(
+      API.ADMIN.QUESTION_BANK_IMPORT_PDF(id),
+      { method: "POST", body: formData },
+      localStorage.getItem(ADMIN_TOKEN_KEY),
+    );
+    const payload = await parseResponse(response);
+    if (payload?.success === false) {
+      throw new Error(payload.message || "Import đề không thành công.");
+    }
+    return payload?.data;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("Không thể kết nối với máy chủ.");
+    }
+    throw error;
+  }
 };
