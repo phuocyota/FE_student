@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, LogOut, School, ShieldCheck } from "lucide-react";
+import { ChevronDown, FileText, LogOut, School, ShieldCheck } from "lucide-react";
 import AdminDirectory from "../../components/admin/AdminDirectory";
+import AdminExamSetList from "../../components/admin/AdminExamSetList";
 import { ADMIN_TOKEN_KEY, ADMIN_USER_KEY, parseAdminUser } from "../../utils/adminSession";
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [showDirectory, setShowDirectory] = useState(false);
+  const [showExamSets, setShowExamSets] = useState(false);
   const admin = parseAdminUser(localStorage.getItem(ADMIN_USER_KEY));
 
   const logout = () => {
@@ -50,6 +52,22 @@ export default function AdminDashboard() {
 
         <div id="admin-directory" hidden={!showDirectory}>
           {showDirectory && <AdminDirectory />}
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={showExamSets}
+          aria-controls="admin-exam-sets"
+          onClick={() => setShowExamSets((shown) => !shown)}
+          className="flex w-full items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-left text-base font-semibold text-emerald-900 hover:bg-emerald-100 sm:text-lg"
+        >
+          <FileText aria-hidden="true" className="shrink-0" size={22} />
+          <span className="flex-1">Tất cả đề thi</span>
+          <ChevronDown aria-hidden="true" size={20} className={showExamSets ? "rotate-180" : ""} />
+        </button>
+
+        <div id="admin-exam-sets" hidden={!showExamSets}>
+          {showExamSets && <AdminExamSetList />}
         </div>
       </div>
     </div>
