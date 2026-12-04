@@ -99,13 +99,13 @@ export const getAdminQuestionBankQuestions = async (id, signal) => {
 export const removeAdminQuestionBankResource = (id) =>
   adminRequest(API.ADMIN.QUESTION_BANK_RESOURCE(id), { method: "DELETE" });
 
-// Import đề từ PDF: backend THÊM câu mới vào đề, không xoá câu cũ
-export const importAdminQuestionBankPdf = async (id, file) => {
+// Import đề từ PDF. replace = false: THÊM câu mới; replace = true: GHI ĐÈ toàn bộ câu cũ
+export const importAdminQuestionBankPdf = async (id, file, { replace = false } = {}) => {
   const formData = new FormData();
   formData.append("file", file);
   try {
     const response = await fetch(
-      API.ADMIN.QUESTION_BANK_IMPORT_PDF(id),
+      replace ? API.ADMIN.QUESTION_BANK_IMPORT_PDF_REPLACE(id) : API.ADMIN.QUESTION_BANK_IMPORT_PDF(id),
       { method: "POST", body: formData },
       localStorage.getItem(ADMIN_TOKEN_KEY),
     );

@@ -90,6 +90,8 @@ const toolButtonClass = "inline-flex items-center gap-2 rounded-lg border px-3 p
 // Thanh thao tác cho đề đang chọn: tải PDF (thêm câu) và xoá tài nguyên
 function QuestionBankTools({ bank, onChanged }) {
   const fileInputRef = useRef(null);
+  // Chế độ import của lần chọn file hiện tại: "append" (thêm câu) hoặc "replace" (ghi đè)
+  const importModeRef = useRef("append");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState(null);
 
@@ -101,15 +103,17 @@ function QuestionBankTools({ bank, onChanged }) {
       setMessage({ type: "error", text: "Chỉ chấp nhận file .pdf." });
       return;
     }
+    const replace = importModeRef.current === "replace";
     const current = bank.totalQuestions ?? 0;
-    if (current > 0 && !window.confirm(
-      "Đề \"" + bank.title + "\" đang có " + current + " câu. File PDF sẽ được THÊM VÀO (không thay thế câu cũ). Tiếp tục?",
-    )) return;
+    const confirmText = replace
+      ? "GHI ĐÈ đề \"" + bank.title + "\": xoá toàn bộ " + current + " câu, đáp án, ảnh/audio cũ rồi import PDF mới. Không thể hoàn tác. Tiếp tục?"
+      : "Đề \"" + bank.title + "\" đang có " + current + " câu. File PDF sẽ được THÊM VÀO (không thay thế câu cũ). Tiếp tục?";
+    if ((replace || current > 0) && !window.confirm(confirmText)) return;
 
     setBusy("import");
     setMessage(null);
     try {
-      const result = await importAdminQuestionBankPdf(bank.id, file);
+      const result = await importAdminQuestionBankPdf(bank.id, file, { replace });
       setMessage({
         type: "success",
         text: "Đã import " + (result?.questions?.length ?? 0) + " câu. Đề hiện có " + (result?.totalQuestions ?? "?") + " câu.",
@@ -147,11 +151,26 @@ function QuestionBankTools({ bank, onChanged }) {
         <button
           type="button"
           disabled={Boolean(busy)}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            importModeRef.current = "append";
+            fileInputRef.current?.click();
+          }}
           className={toolButtonClass + " border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"}
         >
           <FileUp aria-hidden="true" size={16} />
           {busy === "import" ? "Đang import…" : "Tải đề PDF (thêm câu)"}
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => {
+            importModeRef.current = "replace";
+            fileInputRef.current?.click();
+          }}
+          className={toolButtonClass + " border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"}
+        >
+          <FileUp aria-hidden="true" size={16} />
+          Tải đề PDF (ghi đè)
         </button>
         <button
           type="button"
