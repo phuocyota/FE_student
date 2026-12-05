@@ -10,7 +10,7 @@ import mockEnglishQuestions from "../datas/mockEnglishExam";
 
 
 
-const ExamDoingEnglish = () => {
+const ExamDoingEnglish = ({ preview = false }) => {
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -64,6 +64,7 @@ const ExamDoingEnglish = () => {
   const [timeLeft, setTimeLeft] = useState(totalTime);
 
   useEffect(() => {
+    if (preview) return;
   if (timeLeft <= 0) return;
 
   const timer = setInterval(() => {
@@ -78,7 +79,7 @@ const ExamDoingEnglish = () => {
   }, 1000);
 
   return () => clearInterval(timer);
-}, [timeLeft]);
+}, [timeLeft, preview]);
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;

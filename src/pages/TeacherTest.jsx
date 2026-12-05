@@ -21,6 +21,7 @@ import {
   submitPublicAttempt,
 } from "../api/attempt";
 import { buildAssetUrl } from "../api/client";
+import { formatScore } from "../utils/formatScore";
 import { getQuestionBankStructure } from "../api/questionBank";
 
 /* ─────────────────── CONFIG ─────────────────── */
@@ -194,17 +195,18 @@ const ContentChain = ({ node, className = "" }) => (
    MAIN COMPONENT
    ═══════════════════════════════════════════════ */
 
-const TeacherTest = () => {
+const TeacherTest = ({ preview }) => {
   const navigate = useNavigate();
   const savedAttempt = useMemo(() => {
+    if (preview) return preview.attempt ?? null;
     const value = readStorage(PROGRESS_KEY);
     return value?.attemptId &&
       value?.questionBankId === QUESTION_BANK_ID &&
       Array.isArray(value?.questions)
       ? value
       : null;
-  }, []);
-  const savedResult = useMemo(() => readStorage(RESULT_KEY), []);
+  }, [preview]);
+  const savedResult = useMemo(() => preview ? preview.result ?? null : readStorage(RESULT_KEY), [preview]);
 
   const [stage, setStage] = useState(
     savedAttempt ? "test" : savedResult ? "result" : "intro"
@@ -212,7 +214,7 @@ const TeacherTest = () => {
   const [teacherName, setTeacherName] = useState(
     savedAttempt?.guestName ||
       savedResult?.guestName ||
-      localStorage.getItem("fullName") ||
+      (preview ? preview.guestName : localStorage.getItem("fullName")) ||
       ""
   );
   const [attempt, setAttempt] = useState(savedAttempt);
@@ -263,7 +265,7 @@ const TeacherTest = () => {
   /* ─── Auto-save progress ─── */
 
   useEffect(() => {
-    if (stage !== "test" || !attempt) return;
+    if (preview || stage !== "test" || !attempt) return;
 
     localStorage.setItem(
       PROGRESS_KEY,
@@ -274,7 +276,7 @@ const TeacherTest = () => {
         timeLeft,
       })
     );
-  }, [answers, attempt, currentQuestion, stage, timeLeft]);
+  }, [answers, attempt, currentQuestion, stage, timeLeft, preview]);
 
   /* ─── Build submission ─── */
 
@@ -333,7 +335,7 @@ const TeacherTest = () => {
   /* ─── Timer ─── */
 
   useEffect(() => {
-    if (stage !== "test") return undefined;
+    if (preview || stage !== "test") return undefined;
 
     const timer = window.setInterval(() => {
       setTimeLeft((current) => {
@@ -348,7 +350,7 @@ const TeacherTest = () => {
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [stage, submitTest]);
+  }, [stage, submitTest, preview]);
 
   /* ─── Start test ─── */
 
@@ -569,8 +571,9 @@ const TeacherTest = () => {
   if (stage === "result" && result) {
     const totalQuestions = Number(result.totalQuestions) || questions.length;
     const score = Number(result.score) || 0;
+    const correctQuestions = result.correctQuestions ?? score;
     const accuracy = totalQuestions
-      ? Math.round((score / totalQuestions) * 100)
+      ? Math.round((correctQuestions / totalQuestions) * 100)
       : 0;
 
     const getPerformanceLabel = (pct) => {
@@ -599,7 +602,7 @@ const TeacherTest = () => {
 
             <div className="mt-8 grid gap-4 sm:grid-cols-4">
               <div className="rounded-2xl bg-indigo-50 p-5">
-                <div className="text-3xl font-bold text-indigo-700">{score}</div>
+                <div className="text-3xl font-bold text-indigo-700">{formatScore(score)}</div>
                 <div className="mt-1 text-sm text-slate-600">Điểm số</div>
               </div>
               <div className="rounded-2xl bg-slate-50 p-5">

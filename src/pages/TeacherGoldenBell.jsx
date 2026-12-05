@@ -117,20 +117,24 @@ const getInitialTeacher = () => {
   };
 };
 
-const TeacherGoldenBell = () => {
+const TeacherGoldenBell = ({ preview }) => {
   const navigate = useNavigate();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
-  const questionBankId = id || "";
-  const roomId = (searchParams.get("room") || "").trim().toUpperCase();
+  const questionBankId = preview?.room?.questionBankId || id || "";
+  const roomId = preview?.room?.roomId || (searchParams.get("room") || "").trim().toUpperCase();
 
-  const [teacher, setTeacher] = useState(getInitialTeacher);
+  const [teacher, setTeacher] = useState(() => preview ? { token: "", name: preview.teacherName } : getInitialTeacher());
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [room, setRoom] = useState(() =>
-    createEmptyRoom(roomId, questionBankId)
+    preview?.room ?? createEmptyRoom(roomId, questionBankId)
   );
-  const [questionBankInfo, setQuestionBankInfo] = useState({
+  const [questionBankInfo, setQuestionBankInfo] = useState(preview?.room ? {
+    id: questionBankId,
+    name: preview.room.questionBankName,
+    totalQuestions: preview.room.totalQuestions,
+  } : {
     id: "",
     name: "",
     totalQuestions: null,
@@ -140,7 +144,7 @@ const TeacherGoldenBell = () => {
   const [isLoadingQuestionBanks, setIsLoadingQuestionBanks] = useState(false);
   const [questionBankSearch, setQuestionBankSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
-  const [socketStatus, setSocketStatus] = useState("connecting");
+  const [socketStatus, setSocketStatus] = useState(preview?.room ? "connected" : "connecting");
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isEndingRoom, setIsEndingRoom] = useState(false);
   const [revivingStudentId, setRevivingStudentId] = useState(null);
@@ -183,7 +187,7 @@ const TeacherGoldenBell = () => {
   const isAnswerRevealed = isGoldenBellAnswerRevealed(room);
   const isAnswerPending = isGoldenBellAnswerPending(room);
 
-  const isAuthenticated = Boolean(teacher.token);
+  const isAuthenticated = Boolean(preview?.room || teacher.token);
   const winner = getGoldenBellWinner(room);
   const isRoomFinished = room.status === "FINISHED" || room.status === "EXPIRED";
   const questionBankName =
@@ -858,7 +862,7 @@ const TeacherGoldenBell = () => {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <TeacherGoldenBellCelebration room={room} roomId={roomId} />
+      {!preview && <TeacherGoldenBellCelebration room={room} roomId={roomId} />}
       {isRoomFinished && <p role="status" className="bg-green-100 px-4 py-3 text-center font-bold text-green-800">Phòng {roomId} đã kết thúc. Thầy/Cô có thể tạo phòng khác để bắt đầu cuộc thi mới.</p>}
       <div className="mx-auto max-w-7xl px-4 py-6">
         <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -1279,9 +1283,9 @@ const TeacherGoldenBell = () => {
   );
 };
 
-export default function TeacherGoldenBellPage() {
+export default function TeacherGoldenBellPage({ preview }) {
   const { id } = useParams();
   const [params] = useSearchParams();
   // A different room (including no room) starts with a fresh control panel.
-  return <TeacherGoldenBell key={`${id || ""}:${params.get("room") || ""}`} />;
+  return <TeacherGoldenBell preview={preview} key={`${id || ""}:${params.get("room") || ""}`} />;
 }

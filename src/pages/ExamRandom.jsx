@@ -34,11 +34,11 @@ const buildContentChain = (node) => {
   ];
 };
 
-const ExamRandom = () => {
+const ExamRandom = ({ previewQuestion }) => {
   const { id } = useParams();
   const questionBankId = id || RANDOM_QUESTION_BANK_ID;
 
-  const [question, setQuestion] = useState(null);
+  const [question, setQuestion] = useState(previewQuestion ?? null);
   const [selectedAnswerIds, setSelectedAnswerIds] = useState([]);
   const usedQuestionIdsRef = useRef([]);
   const isLoadingRef = useRef(false);
@@ -110,12 +110,13 @@ const ExamRandom = () => {
   );
 
   useEffect(() => {
+    if (previewQuestion) return;
     usedQuestionIdsRef.current = [];
     setSelectedAnswerIds([]);
     setQuestion(null);
     setIsOutOfQuestions(false);
     fetchRandomQuestion({ reset: true });
-  }, [fetchRandomQuestion, questionBankId]);
+  }, [fetchRandomQuestion, questionBankId, previewQuestion]);
 
   const handleSelectAnswer = (answerId) => {
     if (!answerId || hasSelectedAnswer) return;

@@ -19,12 +19,12 @@ const cameraErrorMessage = (error) => {
   return "Không thể mở camera. Hãy kiểm tra thiết bị và thử lại.";
 };
 
-export default function StudentRegistration({ onBack }) {
+export default function StudentRegistration({ onBack, preview: reviewData }) {
   const navigate = useNavigate();
   const [registeredUsername, setRegisteredUsername] = useState("");
   const [form, setForm] = useState({ fullName: "", zoneId: "", schoolId: "", classId: "", schoolName: "", className: "", phoneNumber: "" });
-  const [zones, setZones] = useState([]);
-  const [zonesLoading, setZonesLoading] = useState(true);
+  const [zones, setZones] = useState(reviewData?.zones ?? []);
+  const [zonesLoading, setZonesLoading] = useState(!reviewData);
   const [zonesError, setZonesError] = useState("");
   const [schools, setSchools] = useState([]);
   const classes = schools.find((school) => school.id === form.schoolId)?.classes || [];
@@ -43,6 +43,7 @@ export default function StudentRegistration({ onBack }) {
   const cameraRequestRef = useRef(0);
 
   useEffect(() => {
+    if (reviewData) return;
     let cancelled = false;
     setZonesLoading(true);
     setZonesError("");
@@ -54,10 +55,10 @@ export default function StudentRegistration({ onBack }) {
       if (!cancelled) setZonesError(failure.message || "Không thể tải khu vực.");
     }).finally(() => { if (!cancelled) setZonesLoading(false); });
     return () => { cancelled = true; };
-  }, [optionsRevision]);
+  }, [optionsRevision, reviewData]);
 
   useEffect(() => {
-    if (!form.zoneId) return;
+    if (reviewData || !form.zoneId) return;
     let cancelled = false;
     setOptionsLoading(true);
     setOptionsError("");
@@ -70,7 +71,7 @@ export default function StudentRegistration({ onBack }) {
       if (!cancelled) setOptionsError(failure.message || "Không thể tải trường/lớp.");
     }).finally(() => { if (!cancelled) setOptionsLoading(false); });
     return () => { cancelled = true; };
-  }, [form.zoneId, optionsRevision]);
+  }, [form.zoneId, optionsRevision, reviewData]);
 
   useEffect(() => () => {
     cameraRequestRef.current += 1;

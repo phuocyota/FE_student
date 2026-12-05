@@ -149,20 +149,20 @@ const GoldenBellLobby = () => {
   );
 };
 
-const GoldenBellRoom = ({ roomId }) => {
+const GoldenBellRoom = ({ roomId, previewRoom }) => {
   const navigate = useNavigate();
   const roomKey = `golden_bell_room_${roomId}`;
 
   const [question, setQuestion] = useState(null);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [questionNo, setQuestionNo] = useState(0);
-  const [studentId] = useState(createStudentId);
-  const [studentName] = useState(getDefaultStudentName);
-  const [room, setRoom] = useState(() => getInitialRoom(roomKey, roomId));
+  const [studentId] = useState(() => previewRoom?.students[0]?.id ?? createStudentId());
+  const [studentName] = useState(() => previewRoom?.students[0]?.name ?? getDefaultStudentName());
+  const [room, setRoom] = useState(() => previewRoom ?? getInitialRoom(roomKey, roomId));
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
     getRemainingSeconds(room)
   );
-  const [socketStatus, setSocketStatus] = useState("connecting");
+  const [socketStatus, setSocketStatus] = useState(previewRoom ? "connected" : "connecting");
   const [roomError, setRoomError] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [isStudentListOpen, setIsStudentListOpen] = useState(false);
@@ -254,6 +254,7 @@ const GoldenBellRoom = ({ roomId }) => {
 
 
   useEffect(() => {
+    if (previewRoom) return;
     const handleStorage = (event) => {
       if (event.key !== roomKey || !event.newValue) return;
 
@@ -269,9 +270,10 @@ const GoldenBellRoom = ({ roomId }) => {
 
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [roomKey]);
+  }, [roomKey, previewRoom]);
 
   useEffect(() => {
+    if (previewRoom) return;
     const socket = createAppSocket();
     socketRef.current = socket;
     setSocketStatus("connecting");
@@ -414,11 +416,11 @@ const GoldenBellRoom = ({ roomId }) => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, roomKey, studentId, studentName]);
+  }, [roomId, roomKey, studentId, studentName, previewRoom]);
 
   useEffect(() => {
     const currentQuestionId = room.currentQuestion?.id;
-    if (!currentQuestionId) return undefined;
+    if (previewRoom || !currentQuestionId) return undefined;
 
     const timer = window.setInterval(() => {
       setRemainingSeconds(
@@ -433,6 +435,7 @@ const GoldenBellRoom = ({ roomId }) => {
 
     return () => window.clearInterval(timer);
   }, [
+    previewRoom,
     room.currentQuestion?.id,
     room.questionDurationSeconds,
     room.questionEndedAt,
@@ -611,7 +614,7 @@ const GoldenBellRoom = ({ roomId }) => {
   // so students on a tablet see the whole question and every answer without scrolling.
   return (
     <div className="flex h-[calc(100dvh-env(safe-area-inset-bottom))] flex-col overflow-hidden bg-gradient-to-b from-green-50 via-gray-100 to-white">
-      <GoldenBellExamCelebration room={room} roomId={roomId} studentId={studentId} />
+      {!previewRoom && <GoldenBellExamCelebration room={room} roomId={roomId} studentId={studentId} />}
       {connectionError && <div role="status" className="shrink-0 bg-amber-50 px-3 py-1.5 text-center text-xs text-amber-900 sm:text-sm">{connectionError} <button type="button" onClick={() => retryConnectionRef.current?.()} className="font-bold underline">Kết nối lại</button></div>}
       {room.status === "FINISHED" && <p role="status" className="shrink-0 bg-green-100 px-3 py-1.5 text-center text-sm font-bold text-green-800">Giáo viên đã kết thúc phòng thi. Bạn có thể xem lại kết quả và xếp hạng.</p>}
 
@@ -855,11 +858,11 @@ const GoldenBellRoom = ({ roomId }) => {
   );
 };
 
-const GoldenBellExam = () => {
+const GoldenBellExam = ({ previewRoom }) => {
   const { id } = useParams();
-  const roomId = (id || "").trim().toUpperCase();
+  const roomId = previewRoom?.roomId || (id || "").trim().toUpperCase();
 
-  return roomId ? <GoldenBellRoom roomId={roomId} /> : <GoldenBellLobby />;
+  return roomId ? <GoldenBellRoom roomId={roomId} previewRoom={previewRoom} /> : <GoldenBellLobby />;
 };
 
 export default GoldenBellExam;

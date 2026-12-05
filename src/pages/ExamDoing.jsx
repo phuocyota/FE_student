@@ -26,15 +26,15 @@ const ConfirmModal = ({ title, description, cancelLabel, confirmLabel = "Nộp b
   </div>
 );
 
-const ExamDoing = () => {
+const ExamDoing = ({ preview }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
   const attemptId = location.state?.attemptId;
-  const questionBankName = location.state?.questionBankName;
+  const questionBankName = preview?.questionBankName ?? location.state?.questionBankName;
 
   const questionGroups = useMemo(() => {
-    const groups = location.state?.groups;
+    const groups = preview?.groups ?? location.state?.groups;
     if (Array.isArray(groups) && groups.some((group) => group?.questions?.length)) {
       return groups
         .filter((group) => group?.questions?.length)
@@ -46,9 +46,9 @@ const ExamDoing = () => {
       title: null,
       instruction: null,
       meta: null,
-      questions: location.state?.questions || [],
+      questions: preview?.questions ?? location.state?.questions ?? [],
     }];
-  }, [location.state]);
+  }, [location.state, preview]);
 
   const questions = useMemo(() => questionGroups.flatMap((group) => group.questions), [questionGroups]);
   const [selectedGroupIndex, setSelectedGroupIndex] = useState(0);
@@ -67,7 +67,7 @@ const ExamDoing = () => {
   const totalTime = mockExamData.duration * 60;
   const [timeLeft, setTimeLeft] = useState(totalTime);
   useEffect(() => {
-    if (timeLeft <= 0) return undefined;
+    if (preview || timeLeft <= 0) return undefined;
     const timer = window.setInterval(() => {
       setTimeLeft((current) => {
         if (current <= 1) {
@@ -79,7 +79,7 @@ const ExamDoing = () => {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [timeLeft]);
+  }, [timeLeft, preview]);
 
   const timeProgress = ((totalTime - timeLeft) / totalTime) * 100;
   const formattedTime = `${String(Math.floor(timeLeft / 60)).padStart(2, "0")}:${String(timeLeft % 60).padStart(2, "0")}`;
@@ -114,7 +114,10 @@ const ExamDoing = () => {
     try {
       const response = await submitAttempt(attemptId, Object.values(answers));
       const data = response?.data || response;
-      const total = questions.reduce((sum, question) => sum + Number(question.points || 0), 0);
+      const total = data.fullScore ?? questions.reduce(
+        (sum, question) => sum + Number(question.points || 0),
+        0
+      );
       const used = totalTime - timeLeft;
       const result = {
         date: data.submittedAt,

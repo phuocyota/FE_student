@@ -15,13 +15,14 @@ const decodeCertificate = (value) => {
   }
 };
 
-const CertificateView = () => {
+const CertificateView = ({ previewCertificate }) => {
   const pdfRef = useRef(null);
   const hasAutoDownloadedRef = useRef(false);
   const { state } = useLocation();
   const params = new URLSearchParams(window.location.search);
-  const mode = params.get("mode");
+  const mode = previewCertificate ? null : params.get("mode");
   const cert =
+    previewCertificate ||
     state?.cert ||
     decodeCertificate(params.get("cert")) ||
     JSON.parse(localStorage.getItem("previewCert"));

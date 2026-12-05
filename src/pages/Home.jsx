@@ -34,13 +34,14 @@ const SubjectImage = ({ image, alt }) => {
   );
 };
 
-const Home = () => {
+const Home = ({ previewGrades }) => {
   const navigate = useNavigate();
 
-  const [grades, setGrades] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [grades, setGrades] = useState(previewGrades ?? []);
+  const [loading, setLoading] = useState(!previewGrades);
 
   useEffect(() => {
+    if (previewGrades) return;
     const fetchGrades = async () => {
       try {
         const res = await getGrades();
@@ -60,7 +61,7 @@ const Home = () => {
     };
 
     fetchGrades();
-  }, []);
+  }, [previewGrades]);
 
   if (loading) {
     return (

@@ -22,9 +22,9 @@ const readRoom = (roomId, snapshot, canManage) => {
   return snapshot?.roomId === roomId ? applyLocalPodium(snapshot) : { roomId, code: roomId, students: [], questionNo: 0 };
 };
 
-export default function useGoldenBellRankingRoom(roomId, snapshot, canManage) {
-  const [room, setRoom] = useState(() => readRoom(roomId, snapshot, canManage));
-  const [connection, setConnection] = useState("connecting");
+export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom) {
+  const [room, setRoom] = useState(() => previewRoom ?? readRoom(roomId, snapshot, canManage));
+  const [connection, setConnection] = useState(previewRoom ? "connected" : "connecting");
   const [error, setError] = useState("");
   const [initialDraft] = useState(() => canManage ? readPodiumDraft(roomId) : null);
   const [submissionState, setSubmissionState] = useState(initialDraft?.finalized ? "sent" : "idle");
@@ -112,6 +112,7 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage) {
   }, [room, hasDraftChanges]);
 
   useEffect(() => {
+    if (previewRoom) return;
     const key = rankingCacheKey(roomId);
     const acceptRoom = (next) => {
       if (!next || (next.roomId || next.code) !== roomId) return;
@@ -181,9 +182,10 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId]);
+  }, [roomId, previewRoom]);
 
   useEffect(() => {
+    if (previewRoom) return;
     const snapshot = { ...room };
     delete snapshot.podiumSelections;
     const previous = cachedSnapshotRef.current;
@@ -197,10 +199,10 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage) {
       } catch { /* Keep viewing if the cache is full. */ }
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [room, roomId]);
+  }, [room, roomId, previewRoom]);
 
   useEffect(() => {
-    if (!room.questionBankId || room.questionBankName) return;
+    if (previewRoom || !room.questionBankId || room.questionBankName) return;
     let cancelled = false;
     getQuestionBankDetail(room.questionBankId, sessionStorage.getItem("teacherAccessToken") || undefined)
       .then((response) => {
@@ -208,7 +210,7 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage) {
         if (!cancelled && (data?.name || data?.title)) setRoom((current) => ({ ...current, questionBankName: data.title || data.name }));
       }).catch(() => {});
     return () => { cancelled = true; };
-  }, [room.questionBankId, room.questionBankName]);
+  }, [room.questionBankId, room.questionBankName, previewRoom]);
 
   return { room, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges };
 }

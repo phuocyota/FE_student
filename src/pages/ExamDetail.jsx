@@ -11,33 +11,36 @@ import {
 import { API } from "../api/endpoint";
 import { fetch, parseResponse } from "../api/client";
 import { getCurrentUser } from "../api/student";
-const ExamDetail = () => {
+import { formatScore } from "../utils/formatScore";
+const ExamDetail = ({ preview }) => {
   const { examSetId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const isAuthenticated = Boolean(localStorage.getItem("accessToken"));
+  const isAuthenticated = Boolean(preview || localStorage.getItem("accessToken"));
   // console.log("🔥 SUBJECT:", location.state);
-  const subjectName = location.state?.subject?.name;
+  const subjectName = preview?.subjectName ?? location.state?.subject?.name;
   // console.log("🔥 SUBJECT NAME:", location.state?.subject?.name);
 
-  const [exam, setExam] = useState(null);
+  const [exam, setExam] = useState(preview?.questionBanks[0] ?? null);
 
   useEffect(() => {
+    if (preview) return;
     const data =
       location.state?.exam ||
       JSON.parse(localStorage.getItem("current_exam") || "null");
 
     setExam(data);
-  }, [location.state]);
+  }, [location.state, preview]);
 
-  const examSetName = location.state?.examSetName || "Danh sách đề";
+  const examSetName = preview?.examSetName || location.state?.examSetName || "Danh sách đề";
 
-  const [questionBanks, setQuestionBanks] = useState([]);
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [questionBanks, setQuestionBanks] = useState(preview?.questionBanks ?? []);
+  const [history, setHistory] = useState(preview?.history ?? []);
+  const [loading, setLoading] = useState(!preview);
 
   // ================= FETCH QUESTION BANK =================
   useEffect(() => {
+    if (preview) return;
     const fetchExamDetail = async () => {
       try {
         const res = await fetch(API.EXAM_SET.DETAIL(examSetId));
@@ -66,7 +69,7 @@ const ExamDetail = () => {
     };
 
     fetchExamDetail();
-  }, [examSetId]);
+  }, [examSetId, preview]);
   // ================= START EXAM =================
   // const handleStartExam = async (qb) => {
   //   try {
@@ -136,7 +139,7 @@ const ExamDetail = () => {
 
   // ================= FETCH HISTORY =================
   useEffect(() => {
-    if (!exam?.id) return;
+    if (preview || !exam?.id) return;
 
     if (!isAuthenticated) {
       setHistory([]);
@@ -158,7 +161,7 @@ const ExamDetail = () => {
           const mapped = res.data.data.map(item => ({
             attemptId: item.id,
             score: item.score || 0,
-            total: item.fullScore || 10,
+            total: item.fullScore ?? 10,
             date: item.submittedAt || item.startedAt,
             time: calculateTime(item.startedAt, item.submittedAt),
           }));
@@ -175,7 +178,7 @@ const ExamDetail = () => {
 
     fetchHistory();
 
-  }, [exam?.id, examSetId, isAuthenticated]);
+  }, [exam?.id, examSetId, isAuthenticated, preview]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -192,6 +195,7 @@ const ExamDetail = () => {
   };
 
   useEffect(() => {
+  if (preview) return;
   const handlePopup = async () => {
     const result = localStorage.getItem("exam_result_popup");
     if (!result) return;
@@ -256,7 +260,7 @@ const ExamDetail = () => {
   };
 
   handlePopup();
-}, []);
+}, [preview]);
   // ================= FORMAT DATE =================
   const formatDateVN = (date) =>
     new Date(date).toLocaleDateString("vi-VN");
@@ -368,7 +372,7 @@ const ExamDetail = () => {
                           </td>
 
                           <td className="py-4 px-6 text-red-600 font-bold text-base">
-                            {highestAttempt.score}/{highestAttempt.total}
+                            {formatScore(highestAttempt.score)}/{formatScore(highestAttempt.total)}
                           </td>
 
                           <td className="py-4 px-6">
@@ -406,7 +410,7 @@ const ExamDetail = () => {
                             </td>
 
                             <td className="py-4 px-6 text-red-600 font-semibold text-base">
-                              {item.score}/{item.total}
+                              {formatScore(item.score)}/{formatScore(item.total)}
                             </td>
 
                             <td className="py-4 px-6 text-gray-600">
@@ -533,7 +537,7 @@ const ExamDetail = () => {
             </p>
 
             <p className="text-3xl font-bold text-blue-600 mt-1">
-              {score} điểm
+              {formatScore(score)} điểm
             </p>
 
             {/* LEVEL */}

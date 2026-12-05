@@ -12,11 +12,11 @@ import {
 
 import { getExamHistory } from "../api/attempt";
 
-const ExamDashboard = () => {
+const ExamDashboard = ({ previewRows }) => {
   const navigate = useNavigate();
 
-  const [examList, setExamList] = useState([]);
-  const [chartData, setChartData] = useState([]);
+  const [examList, setExamList] = useState(previewRows ?? []);
+  const [chartData, setChartData] = useState(() => previewRows?.map(({ date, attemptCount }) => ({ date, score: attemptCount })) ?? []);
 
   const [fromDate, setFromDate] = useState("2026-03-08");
   const [toDate, setToDate] = useState("2026-03-11");
@@ -29,6 +29,7 @@ const ExamDashboard = () => {
 
 
   useEffect(() => {
+    if (previewRows) return;
     const fetchHistory = async () => {
       try {
         const res = await getExamHistory(fromDate, toDate);
@@ -56,7 +57,7 @@ const ExamDashboard = () => {
     };
 
     fetchHistory();
-  }, [fromDate, toDate]);
+  }, [fromDate, toDate, previewRows]);
 
   // ===== PAGINATION =====
   const totalPages = Math.ceil(examList.length / itemsPerPage);

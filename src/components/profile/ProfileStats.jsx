@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { getMyStatistics } from "../../api/attempt"; // chỉnh path cho đúng
 
-const ProfileStats = () => {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+import { formatScore } from "../../utils/formatScore";
+
+const ProfileStats = ({ previewStats }) => {
+  const [stats, setStats] = useState(previewStats ?? null);
+  const [loading, setLoading] = useState(!previewStats);
 
   useEffect(() => {
+    if (previewStats) return;
     const fetchStats = async () => {
       try {
 const res = await getMyStatistics();
@@ -19,7 +22,7 @@ setStats(res.data || res);
     };
 
     fetchStats();
-  }, []);
+  }, [previewStats]);
 
   if (loading) {
     return (
@@ -43,12 +46,12 @@ setStats(res.data || res);
 
         <StatBox
           title="Điểm trung bình"
-          value={stats?.averageScore?.toFixed(2) || 0}
+          value={formatScore(stats?.averageScore, { fixedDecimals: true })}
         />
 
         <StatBox
           title="Điểm cao nhất"
-          value={stats?.highestScore || 0}
+          value={formatScore(stats?.highestScore)}
         />
 
         <StatBox

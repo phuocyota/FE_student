@@ -52,11 +52,11 @@ const createEmptyRoom = (roomId) => ({
   students: [],
 });
 
-const GoldenBellArena = () => {
+const GoldenBellArena = ({ previewRoom }) => {
   const { id } = useParams();
-  const roomId = (id || "").trim().toUpperCase();
-  const [room, setRoom] = useState(() => readLocalPodiumRoom(roomId) || createEmptyRoom(roomId));
-  const [socketStatus, setSocketStatus] = useState("connecting");
+  const roomId = previewRoom?.roomId || (id || "").trim().toUpperCase();
+  const [room, setRoom] = useState(() => previewRoom || readLocalPodiumRoom(roomId) || createEmptyRoom(roomId));
+  const [socketStatus, setSocketStatus] = useState(previewRoom ? "connected" : "connecting");
   const [roomError, setRoomError] = useState("");
   const [remainingSeconds, setRemainingSeconds] = useState(QUESTION_SECONDS);
   const socketRef = useRef(null);
@@ -67,7 +67,7 @@ const GoldenBellArena = () => {
     [room]
   );
   const students = useMemo(() => getDisplayedGoldenBellStudents(revealRoom), [revealRoom]);
-  const seating = useGoldenBellSeating(roomId);
+  const seating = useGoldenBellSeating(roomId, !previewRoom);
   const seatedStudents = useMemo(() => orderSeatedStudents(students, seating), [students, seating]);
   const ranking = useMemo(() => getGoldenBellRanking(room), [room]);
   const winner = room.status === "FINISHED" ? ranking.find((student) => student.isWinner) : getGoldenBellWinner(revealRoom);
@@ -90,6 +90,7 @@ const GoldenBellArena = () => {
   const questionEndedAt = room.questionEndedAt;
   const showAnswer = isGoldenBellAnswerRevealed(revealRoom);
   useEffect(() => {
+    if (previewRoom) return;
     const socket = createAppSocket();
     socketRef.current = socket;
 
@@ -182,10 +183,10 @@ const GoldenBellArena = () => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId]);
+  }, [roomId, previewRoom]);
 
   useEffect(() => {
-    if (!currentQuestionId) return undefined;
+    if (previewRoom || !currentQuestionId) return undefined;
 
     const updateRemainingSeconds = () => {
       setRemainingSeconds(
@@ -202,6 +203,7 @@ const GoldenBellArena = () => {
 
     return () => window.clearInterval(timer);
   }, [
+    previewRoom,
     currentQuestionId,
     questionDurationSeconds,
     questionEndedAt,
@@ -248,7 +250,7 @@ const GoldenBellArena = () => {
 
   return (
     <div className={`arena-page min-h-screen bg-gradient-to-b from-green-50 via-gray-100 to-white text-gray-900 ${room.status === "FINISHED" ? "arena-page--finished" : ""}`}>
-      <GoldenBellArenaCelebration room={room} roomId={roomId} />
+      {!previewRoom && <GoldenBellArenaCelebration room={room} roomId={roomId} />}
       {room.status === "FINISHED" && <p role="status" className="bg-green-100 px-4 py-3 text-center font-bold text-green-800">Phòng thi đã kết thúc.</p>}
       {room.status === "FINISHED" && <div className="mx-auto w-full max-w-5xl px-4 py-6" aria-live="polite"><RankingPodium ranking={ranking} /></div>}
       <div className="arena-shell">

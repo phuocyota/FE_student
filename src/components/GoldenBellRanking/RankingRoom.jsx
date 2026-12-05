@@ -5,16 +5,17 @@ import RankingParticipants from "./RankingParticipants";
 import useGoldenBellRankingRoom from "../../hooks/useGoldenBellRankingRoom";
 import { getRankingSelectionView, getPodiumEditSecondsRemaining } from "../../utils/goldenBellRanking";
 
-export default function RankingRoom({ roomId, snapshot, returnTo, canManage }) {
-  const { room, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges } = useGoldenBellRankingRoom(roomId, snapshot, canManage);
+export default function RankingRoom({ roomId, snapshot, returnTo, canManage, previewRoom }) {
+  const { room, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges } = useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom);
   const { ranking, participants, assignable } = useMemo(() => getRankingSelectionView(room), [room]);
   const [draggedStudentId, setDraggedStudentId] = useState(null);
   const draggedStudent = participants.find((student) => student.id === draggedStudentId);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (previewRoom) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [previewRoom]);
   const editSeconds = getPodiumEditSecondsRemaining(room, now);
   const canEdit = canManage && editSeconds > 0 && submissionState !== "sending" && submissionState !== "sent";
 

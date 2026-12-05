@@ -8,7 +8,7 @@ import { fetch, parseResponse } from "../api/client";
 import { API } from "../api/endpoint";
 import { useLocation } from "react-router-dom";
 
-const ExamList = () => {
+const ExamList = ({ previewSubject }) => {
   const navigate = useNavigate();
 
   const location = useLocation();
@@ -24,7 +24,7 @@ const ExamList = () => {
 
   const itemsPerPage = 10;
 
-  const subject = location.state?.subject;
+  const subject = previewSubject ?? location.state?.subject;
 
   const handleGoDetail = (item) => {
     // lưu vào localStorage

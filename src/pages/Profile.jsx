@@ -6,34 +6,17 @@ import ProfileInfo from "../components/profile/ProfileInfo";
 import ProfileStats from "../components/profile/ProfileStats";
 import { getCurrentUser } from "../api/student";
 // import Certificate from "../components/profile/Certificate";
-import { useRef } from "react";
 
 import ProfileCertificate from "../components/profile/ProfileCertificate";
 
-const Profile = () => {
+const Profile = ({ preview }) => {
   const [isEditing, setIsEditing] = useState(false);
 
-  const [user, setUser] = useState(null); // 🔥 để null ban đầu
-  const [certificates, setCertificates] = useState([]); // 🔥 lưu certificates
-
-  const certRef = useRef();
-
-  const certData = JSON.parse(localStorage.getItem("certificate"));
-
-  const handleDownload = async () => {
-    const canvas = await html2canvas(certRef.current, { scale: 2 });
-    const imgData = canvas.toDataURL("image/png");
-
-    const pdf = new jsPDF("landscape", "px", [
-      canvas.width,
-      canvas.height
-    ]);
-
-    pdf.addImage(imgData, "PNG", 0, 0);
-    pdf.save("certificate.pdf");
-  };
+  const [user, setUser] = useState(preview?.user ?? null); // 🔥 để null ban đầu
+  const [certificates, setCertificates] = useState(preview?.certificates ?? []); // 🔥 lưu certificates
 
   useEffect(() => {
+    if (preview) return;
     const fetchUser = async () => {
       try {
         const res = await getCurrentUser();
@@ -73,7 +56,7 @@ const Profile = () => {
     };
 
     fetchUser();
-  }, []);
+  }, [preview]);
 
 
   if (!user) {
@@ -98,7 +81,7 @@ const Profile = () => {
           setIsEditing={setIsEditing}
         />
 
-        <ProfileStats />
+        <ProfileStats previewStats={preview?.stats} />
 
 
         <ProfileCertificate certificates={certificates} />

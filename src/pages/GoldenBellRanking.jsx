@@ -4,12 +4,13 @@ import RankingRoom from "../components/GoldenBellRanking/RankingRoom";
 import RankingRoomForm from "../components/GoldenBellRanking/RankingRoomForm";
 import { hasTeacherRankingSession } from "../utils/goldenBellRanking";
 
-export default function GoldenBellRanking() {
+export default function GoldenBellRanking({ preview = false, previewRoom }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const requestedRoom = params.get("room") || "";
-  const roomId = /^\d{6}$/.test(requestedRoom) ? requestedRoom : "";
-  const canManage = hasTeacherRankingSession();
+  const isPreview = preview || Boolean(previewRoom);
+  const roomId = isPreview ? previewRoom?.roomId : /^\d{6}$/.test(requestedRoom) ? requestedRoom : "";
+  const canManage = !isPreview && hasTeacherRankingSession();
   const suppliedReturn = location.state?.returnTo;
   const returnTo = typeof suppliedReturn === "string" && /^\/(golden-bell(?:-arena)?|teacher)(\/|\?|$)/.test(suppliedReturn)
     ? suppliedReturn
@@ -23,6 +24,7 @@ export default function GoldenBellRanking() {
           roomId={roomId}
           canManage={canManage}
           snapshot={location.state?.room}
+          previewRoom={previewRoom}
           returnTo={returnTo}
         />
       ) : (

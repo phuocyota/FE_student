@@ -8,22 +8,22 @@ import {
 } from "../api/attempt";
 import { buildAssetUrl } from "../api/client";
 
-const ExamReview = () => {
+const ExamReview = ({ preview }) => {
 
   const navigate = useNavigate();
   const location = useLocation();
   const attemptId = location.state?.attemptId;
 
-  const [questions, setQuestions] = useState([]);
+  const [questions, setQuestions] = useState(preview?.questions ?? []);
   const questionRefs = useRef([]);
 
-  const examTitle = location.state?.examTitle || "Bài thi";
+  const examTitle = preview?.questionBankName || location.state?.examTitle || "Bài thi";
   const [examInfo, setExamInfo] = useState({});
 
 
   useEffect(() => {
 
-    if (!attemptId) return;
+    if (preview || !attemptId) return;
 
     const fetchReview = async () => {
 
@@ -57,7 +57,7 @@ const ExamReview = () => {
 
     fetchReview();
 
-  }, [attemptId]);
+  }, [attemptId, preview]);
 
   const handleRedo = async () => {
 

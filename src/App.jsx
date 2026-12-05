@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, matchPath, useLocation } from "react-router-dom";
 import Header from "./components/layout/Header";
 
 import Login from "./pages/Login";
@@ -29,6 +29,8 @@ import AdminExamSetView from "./pages/admin/AdminExamSetView";
 
 import { Toaster } from "react-hot-toast";
 
+const ReviewPage = React.lazy(() => import("./pages/review/ReviewPage"));
+
 const App = () => {
   const location = useLocation();
 
@@ -36,6 +38,7 @@ const App = () => {
   const hideHeaderRoutes = ["/certificate-view"];
 
   const shouldHideHeader =
+    matchPath("/review", location.pathname) ||
     hideHeaderRoutes.includes(location.pathname) ||
     location.pathname.startsWith("/golden-bell-arena") ||
     // Student game room uses the full screen so the question and all answers fit without scrolling.
@@ -57,6 +60,14 @@ const App = () => {
 
           {/* HOME */}
           <Route path="/" element={<Home />} />
+          <Route
+            path="/review"
+            element={
+              <React.Suspense fallback={<p className="py-10 text-center">Đang tải màn hình báo cáo…</p>}>
+                <ReviewPage />
+              </React.Suspense>
+            }
+          />
           <Route path="/placement-test" element={<PlacementTest />} />
           <Route path="/teacher-test" element={<TeacherTest />} />
 

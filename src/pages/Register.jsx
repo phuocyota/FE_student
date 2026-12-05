@@ -4,7 +4,7 @@ import logo from "../assets/logo_ichi.png";
 import cancelIcon from "../assets/cancle.png";
 import StudentRegistration from "../components/StudentRegistration";
 
-export default function Register() {
+export default function Register({ preview }) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -29,7 +29,7 @@ export default function Register() {
               <img src={cancelIcon} alt="" className="h-full w-full" />
             </button>
             <div className="pt-9">
-              <StudentRegistration onBack={() => navigate("/login", { state: location.state })} />
+              <StudentRegistration preview={preview} onBack={() => navigate("/login", { state: location.state })} />
             </div>
           </div>
         </div>
