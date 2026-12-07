@@ -10,6 +10,7 @@ import {
   updateAdminQuestionDifficulty,
 } from "../../api/admin";
 import { getQuestionAnswerOptions } from "../../utils/questionContent";
+import GuideLink from "../../components/guide/GuideLink";
 
 // Hiển thị nội dung theo loại (chữ, ảnh, âm thanh)
 function Content({ type, value, className = "" }) {
@@ -301,10 +302,13 @@ export default function AdminExamSetView() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6">
-        <Link to="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 hover:underline">
-          <ArrowLeft aria-hidden="true" size={16} />
-          Quay lại trang quản trị
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link to="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800 hover:underline">
+            <ArrowLeft aria-hidden="true" size={16} />
+            Quay lại trang quản trị
+          </Link>
+          <GuideLink to="/admin/huong-dan">Hướng dẫn gắn độ khó</GuideLink>
+        </div>
 
         {state.status === "loading" && <p role="status" className="text-sm text-slate-600">Đang tải bộ đề…</p>}
         {state.status === "error" && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{state.message}</p>}

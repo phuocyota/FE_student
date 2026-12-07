@@ -34,6 +34,7 @@ import GoldenBellSeatingEditor from "../components/TeacherGoldenBell/GoldenBellS
 import { getGoldenBellWinner } from "../utils/goldenBellWinner";
 import GoldenBellWinnerBadge from "../components/GoldenBell/GoldenBellWinnerBadge";
 import StudentAvatar from "../components/GoldenBell/StudentAvatar";
+import GuideLink from "../components/guide/GuideLink";
 import { openGoldenBellRanking, podiumSelectionsKey, withEliminationHistory } from "../utils/goldenBellRanking";
 import { reviveGoldenBellStudentOnServer } from "../api/goldenBell";
 import { isWaitingAfterGoldenBellRevival } from "../utils/goldenBellRevival";
@@ -803,6 +804,9 @@ const TeacherGoldenBell = ({ preview }) => {
               {isLoggingIn ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
           </form>
+          <div className="mt-4 flex justify-center">
+            <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
+          </div>
         </div>
       </div>
     );
@@ -810,11 +814,12 @@ const TeacherGoldenBell = ({ preview }) => {
 
   if (!questionBankId) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-100">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-100 px-4">
         <div className="flex items-center gap-3 text-gray-600">
           <Loader2 className="animate-spin" size={22} />
           Đang tải đề Rung chuông vàng...
         </div>
+        <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
       </div>
     );
   }
@@ -853,7 +858,7 @@ const TeacherGoldenBell = ({ preview }) => {
             </p>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap md:justify-end">
             <div ref={questionBankMenuRef} className="relative min-w-72 max-w-full">
               <button
                 type="button"
@@ -968,6 +973,7 @@ const TeacherGoldenBell = ({ preview }) => {
               )}
               {roomId ? "Tạo phòng khác" : "Tạo phòng mới"}
             </button>
+            <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
             <button
               type="button"
               onClick={handleLogout}
@@ -1029,6 +1035,7 @@ const TeacherGoldenBell = ({ preview }) => {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={!roomId} onClick={() => openGoldenBellRanking(navigate, { ...room, questionBankName, teacherName: teacher.name }, `/teacher/${questionBankId}?room=${roomId}`, clockOffset)} className="inline-flex items-center gap-2 rounded-lg border border-green-300 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-60"><Trophy size={16} />Xếp hạng</button>
+                  <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
                   <button
                     type="button"
                     onClick={handleCopyStudentLink}

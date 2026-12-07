@@ -15,6 +15,7 @@ import ExamReview from "./pages/ExamReview";
 import GoldenBellExam from "./pages/GoldenBellExam";
 import GoldenBellArena from "./pages/GoldenBellArena";
 import TeacherGoldenBell from "./pages/TeacherGoldenBell";
+import TeacherGuide from "./pages/TeacherGuide";
 import GoldenBellRanking from "./pages/GoldenBellRanking";
 import PlacementTest from "./pages/PlacementTest";
 import TeacherTest from "./pages/TeacherTest";
@@ -26,6 +27,7 @@ import AdminRoute from "./components/admin/AdminRoute";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminExamSetView from "./pages/admin/AdminExamSetView";
+import AdminGuide from "./pages/admin/AdminGuide";
 
 import { Toaster } from "react-hot-toast";
 
@@ -97,6 +99,7 @@ const App = () => {
           <Route path="/login/random-exam" element={<ExamRandom />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+          <Route path="/admin/huong-dan" element={<AdminGuide />} />
           <Route path="/admin/exam-sets/:examSetId" element={<AdminRoute><AdminExamSetView /></AdminRoute>} />
 
           {/* EXAM LIST */}
@@ -163,6 +166,7 @@ const App = () => {
           />
 
           <Route path="/teacher/demo" element={<Navigate to="/teacher" replace />} />
+          <Route path="/teacher/huong-dan" element={<TeacherGuide />} />
           <Route path="/xep-hang" element={<GoldenBellRanking />} />
           <Route
             path="/teacher"

@@ -62,3 +62,38 @@ node --input-type=module -e 'import { mkdtemp } from "node:fs/promises"; import 
 ```
 
 Chưa chạy kiểm thử trình duyệt với backend thật cho PATCH admin, phát 10 câu khó, nhiều tablet trả lời đồng thời hoặc độ lệch đồng hồ trên thiết bị thật. Không có commit, push hoặc deploy. Không tạo cấu hình tạm trong worktree và không thay đổi symlink `node_modules`.
+
+## FE-4 — Hướng dẫn sử dụng Rung chuông vàng
+
+| File | Thay đổi |
+| --- | --- |
+| `src/App.jsx` | Khai báo hai route tĩnh công khai `/teacher/huong-dan` và `/admin/huong-dan`, theo quy tắc ẩn header chung hiện có. |
+| `src/components/guide/GuideLayout.jsx` | Bố cục xanh lá dùng chung theo RULE-001, danh sách đánh số và nút quay lại. Hai trang liên kết qua lại. |
+| `src/components/guide/GuideLink.jsx` | Dùng chung kiểu liên kết và biểu tượng `BookOpen`. Liên kết từ màn giáo viên mở thẻ mới với `target="_blank"` và `rel="noopener"`. |
+| `src/pages/TeacherGuide.jsx` | Sáu bước điều khiển phòng, trọng tâm là chọn Câu dễ hoặc Câu khó, xử lý khi hết câu và công bố đáp án. Thời lượng lấy từ `GOLDEN_BELL_QUESTION_SECONDS`. |
+| `src/pages/admin/AdminGuide.jsx` | Bốn bước mở đề, gắn độ khó từng câu, kiểm tra lưu và xử lý sau khi tải đề PDF. |
+| `src/pages/TeacherGoldenBell.jsx` | Đặt “Hướng dẫn” gần “Xếp hạng”, gần “Đăng xuất”, dưới biểu mẫu đăng nhập và tại màn đang tải đề. Header có liên kết trước khi tạo phòng. |
+| `src/pages/admin/AdminDashboard.jsx` | Đặt “Hướng dẫn gắn độ khó” ở header. |
+| `src/pages/admin/AdminExamSetView.jsx` | Đặt “Hướng dẫn gắn độ khó” cạnh “Quay lại trang quản trị”. |
+
+Đã đọc `CLAUDE.md` từ checkout `../FE_student` vì bản worktree thiếu file này. Nội dung đối chiếu với `TeacherGoldenBell.jsx`, `GoldenBellArena.jsx`, `GoldenBellExam.jsx`, `AdminExamSetView.jsx` và `DESIGN.md`.
+
+### Kết quả kiểm tra FE-4
+
+| Lệnh hoặc kiểm tra | Kết quả |
+| --- | --- |
+| `node --test tests/*.test.js` | PASS, 73/73 test, 0 fail, 0 skipped. |
+| ESLint cho 8 file JS/JSX thay đổi, lệnh bên dưới | PASS, exit 0. |
+| React Router `matchRoutes` và render `App` bằng `MemoryRouter` với storage giả lập | PASS. `/teacher/huong-dan` chọn route tĩnh, `/teacher/ngan-hang-mau` chọn `/teacher/:id`. Hai hướng dẫn hiển thị khi chưa đăng nhập, đủ bước và liên kết quay lại, liên kết chéo. Xác nhận thuộc tính mở thẻ mới trên các màn giáo viên và liên kết ở cả hai component quản trị. |
+| `npm run build` | FAIL, exit 1. Sandbox trả `EPERM` khi Vite ghi file cấu hình vào `node_modules/.vite-temp` qua symlink. |
+| Build Vite bằng JS API với `configLoader: "runner"`, lệnh bên dưới | PASS, exit 0, 2.509 module. Cache và đầu ra nằm trong `/private/tmp`. Vite cảnh báo về directive `use client`, chunk lớn hơn 500 kB và thư mục đầu ra ngoài project root. |
+| Playwright trên Chrome cục bộ | Chrome thoát với `SIGABRT` lúc khởi động. Chưa xác nhận bố cục bằng trình duyệt ở 1366×768 và 375×812. |
+| `git diff --check` | PASS. |
+
+```sh
+npx eslint src/App.jsx src/components/guide/{GuideLayout,GuideLink}.jsx src/pages/{TeacherGoldenBell,TeacherGuide}.jsx src/pages/admin/{AdminDashboard,AdminExamSetView,AdminGuide}.jsx
+
+node --input-type=module -e 'import { mkdtemp } from "node:fs/promises"; import { join } from "node:path"; import { build } from "vite"; const directory = await mkdtemp("/private/tmp/golden-bell-fe4-build-"); await build({ configLoader: "runner", cacheDir: join(directory, "cache"), build: { outDir: join(directory, "dist") } });'
+```
+
+Không sửa backend, thay đổi symlink `node_modules`, tạo cấu hình tạm trong worktree, commit, push hoặc deploy.
