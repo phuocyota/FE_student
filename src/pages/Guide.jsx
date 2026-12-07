@@ -1,7 +1,6 @@
 import React, { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { guideSectionPath } from "../config/guideRoutes";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { GOLDEN_BELL_QUESTION_SECONDS } from "../utils/goldenBellAnswerReveal";
 
 const teacherSteps = [
@@ -40,7 +39,7 @@ const teacherSteps = [
         <p>Khi một loại hết câu, phòng báo <strong>“Đã hết câu dễ trong ngân hàng”</strong> hoặc <strong>“Đã hết câu khó trong ngân hàng”</strong>. Chỉ nút của loại đã hết bị khóa. Loại còn câu vẫn dùng được.</p>
         <p>
           Nếu đề chưa có câu nào gắn <strong>Khó</strong>, lần bấm <strong>Câu khó</strong> đầu tiên sẽ báo hết.
-          Hãy nhờ quản trị viên <Link to={guideSectionPath("admin")} replace className="rounded-sm font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2">gắn độ khó cho câu hỏi</Link>.
+          Hãy nhờ quản trị viên gắn độ khó cho câu hỏi.
         </p>
       </>
     ),
@@ -97,13 +96,11 @@ const adminSteps = [
 
 const sections = {
   "giao-vien": {
-    label: "Giáo viên – điều khiển câu dễ/khó",
     title: "Hướng dẫn giáo viên điều khiển phòng Rung chuông vàng",
     backTo: "/teacher",
     steps: teacherSteps,
   },
   admin: {
-    label: "Admin – gắn độ khó",
     title: "Hướng dẫn gắn độ khó cho câu hỏi Rung chuông vàng",
     backTo: "/admin",
     steps: adminSteps,
@@ -141,22 +138,7 @@ export default function Guide() {
           <ArrowLeft aria-hidden="true" className="shrink-0" size={16} />
           Quay lại
         </button>
-        <nav aria-label="Mục hướng dẫn" className="my-4 grid grid-cols-2 gap-1 rounded-xl border border-emerald-100 bg-white p-1">
-          {Object.entries(sections).map(([key, { label }]) => (
-            <Link
-              key={key}
-              to={guideSectionPath(key)}
-              replace
-              aria-current={key === section ? "page" : undefined}
-              className={`flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                key === section ? "bg-emerald-800 text-white" : "text-emerald-800 hover:bg-emerald-50"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <h1 className="mb-6 text-2xl font-bold tracking-tight text-emerald-950 sm:text-4xl">
+        <h1 className="mb-6 mt-4 text-2xl font-bold tracking-tight text-emerald-950 sm:text-4xl">
           {title}
         </h1>
         <ol className="list-decimal space-y-3 ps-6 marker:font-bold marker:text-emerald-800 sm:ps-8">

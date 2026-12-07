@@ -130,3 +130,16 @@ npx eslint src/App.jsx src/config/guideRoutes.js src/components/guide/GuideLink.
 
 node --input-type=module -e 'import { mkdtemp } from "node:fs/promises"; import { join } from "node:path"; import { build } from "vite"; const directory = await mkdtemp("/private/tmp/golden-bell-fe5-build-"); await build({ configLoader: "runner", cacheDir: join(directory, "cache"), build: { outDir: join(directory, "dist") } });'
 ```
+
+## FE-6 — Hiển thị hướng dẫn theo mục được mở
+
+`/huong-dan?muc=giao-vien` hiển thị 6 bước giáo viên, `?muc=admin` hiển thị 4 bước admin. Khi thiếu `muc` hoặc giá trị khác, trang mặc định hiển thị mục giáo viên. Đã bỏ thanh chuyển mục và đổi câu “Hãy nhờ quản trị viên gắn độ khó cho câu hỏi.” thành văn bản thường. Giữ nội dung các bước, nút Quay lại, redirect URL cũ và các `GuideLink` từ teacher/admin.
+
+| Lệnh hoặc kiểm tra | Kết quả |
+| --- | --- |
+| `node --test tests/*.test.js` | PASS, 73/73. |
+| `npx eslint src/pages/Guide.jsx src/App.jsx src/config/guideRoutes.js src/components/guide` | PASS, exit 0. |
+| Render `Guide` với React Router `MemoryRouter` | PASS, 4 trường hợp (giáo viên, admin, thiếu `muc`, giá trị khác). Mỗi trường hợp có đúng số bước, nút Quay lại và không có tab hoặc liên kết chéo. |
+| `npm run build` | Sandbox chặn ghi vào `node_modules/.vite-temp` qua symlink, lỗi `EPERM`. |
+| Build bằng Vite JS API với `configLoader: "runner"` | PASS, 2.508 module. Dùng cấu hình repo, đặt cache và đầu ra trong `/private/tmp`. Vite báo cảnh báo `use client`, kích thước chunk và thư mục đầu ra ngoài project root. |
+| `git diff --check` | PASS. |
