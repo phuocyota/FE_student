@@ -6,6 +6,7 @@ import { hasTeacherRankingSession, rankingCacheKey, updatePodiumSelection, withE
 import { applyLocalPodium, localPodiumKey, readLocalPodiumRoom, rememberPodiumResult } from "../utils/goldenBellLocalPodium";
 import { readPodiumDraft, writePodiumDraft } from "../utils/goldenBellPodiumDraft";
 import { submitGoldenBellPodiumResult } from "../api/goldenBellPodium";
+import { getGoldenBellClockOffset, getGoldenBellServerTime, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
 
 const readRoom = (roomId, snapshot, canManage) => {
   const draft = canManage ? readPodiumDraft(roomId) : null;
@@ -22,10 +23,11 @@ const readRoom = (roomId, snapshot, canManage) => {
   return snapshot?.roomId === roomId ? applyLocalPodium(snapshot) : { roomId, code: roomId, students: [], questionNo: 0 };
 };
 
-export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom) {
+export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom, initialClockOffset = 0) {
   const [room, setRoom] = useState(() => previewRoom ?? readRoom(roomId, snapshot, canManage));
   const [connection, setConnection] = useState(previewRoom ? "connected" : "connecting");
   const [error, setError] = useState("");
+  const [clockOffset, setClockOffset] = useState(initialClockOffset);
   const [initialDraft] = useState(() => canManage ? readPodiumDraft(roomId) : null);
   const [submissionState, setSubmissionState] = useState(initialDraft?.finalized ? "sent" : "idle");
   const [hasDraftChanges, setHasDraftChanges] = useState(Boolean(initialDraft && !initialDraft.finalized));
@@ -35,11 +37,17 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
   const roomRef = useRef(room);
   const cachedSnapshotRef = useRef(null);
 
-  useEffect(() => { roomRef.current = room; }, [room]);
+  const updateClock = useCallback((incomingRoom) => {
+    if (incomingRoom.serverNow !== roomRef.current.serverNow) {
+      setClockOffset(getGoldenBellClockOffset(incomingRoom.serverNow, Date.now()));
+    }
+  }, []);
 
   useGoldenBellWinnerCompletion({
     room, socketRef, connection, enabled: canManage && hasTeacherRankingSession(),
     onFinished: (finished) => {
+      if (!shouldApplyGoldenBellRoomState(roomRef.current, finished)) return;
+      updateClock(finished);
       const next = applyLocalPodium(finished);
       roomRef.current = next;
       setRoom(next);
@@ -53,7 +61,7 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
       if (submittingRef.current || submissionState === "sent") return;
       if (!canManage || !hasTeacherRankingSession()) throw new Error("Chỉ giáo viên được chọn thứ hạng.");
       const current = roomRef.current;
-      const next = updatePodiumSelection(current, rank, studentId);
+      const next = updatePodiumSelection(current, rank, studentId, getGoldenBellServerTime(clockOffset));
       roomRef.current = next;
       draftRef.current = next;
       setRoom(next);
@@ -62,7 +70,7 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
     } catch (selectionError) {
       setError(selectionError.message || "Không thể lưu lựa chọn. Vui lòng thử lại.");
     }
-  }, [canManage, submissionState]);
+  }, [canManage, clockOffset, submissionState]);
 
   const submitPodium = useCallback(async () => {
     if (submittingRef.current || !draftRef.current) return;
@@ -75,9 +83,11 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
     setError("");
     try {
       const result = await submitGoldenBellPodiumResult(socketRef.current, draftRef.current);
-      roomRef.current = result;
+      if (shouldApplyGoldenBellRoomState(roomRef.current, result)) {
+        roomRef.current = result;
+        setRoom(result);
+      }
       draftRef.current = null;
-      setRoom(result);
       setHasDraftChanges(false);
       setSubmissionState("sent");
       try {
@@ -91,14 +101,10 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
   }, [canManage]);
 
   useEffect(() => {
-    if (!hasDraftChanges || room.status !== "FINISHED") return;
-    const timer = window.setTimeout(() => { void submitPodium(); }, Math.max(0, Date.parse(room.endedAt) + 60_000 - Date.now()));
+    if (!hasDraftChanges || room.status !== "FINISHED" || connection !== "connected") return;
+    const timer = window.setTimeout(() => { void submitPodium(); }, Math.max(0, Date.parse(room.endedAt) + 60_000 - getGoldenBellServerTime(clockOffset)));
     return () => window.clearTimeout(timer);
-  }, [hasDraftChanges, room.status, room.endedAt, submitPodium]);
-
-  useEffect(() => {
-    if (hasDraftChanges && connection === "connected" && Date.now() >= Date.parse(room.endedAt) + 60_000) void submitPodium();
-  }, [connection, hasDraftChanges, room.endedAt, submitPodium]);
+  }, [clockOffset, connection, hasDraftChanges, room.status, room.endedAt, submitPodium]);
 
   useEffect(() => {
     if (!hasDraftChanges) return;
@@ -114,24 +120,33 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
   useEffect(() => {
     if (previewRoom) return;
     const key = rankingCacheKey(roomId);
-    const acceptRoom = (next) => {
-      if (!next || (next.roomId || next.code) !== roomId) return;
-      setRoom((previous) => {
-        const ended = next.status === "FINISHED" || next.status === "EXPIRED";
-        const merged = withEliminationHistory(previous, {
-          ...previous, ...next,
-          podiumSelections: next.podiumSelections ?? previous.podiumSelections,
-          students: ended && !next.students?.length ? previous.students : (next.students || []),
-          questionNo: ended ? next.questionNo || previous.questionNo : next.questionNo,
-        });
-        return draftRef.current?.endedAt === merged.endedAt
-          ? { ...merged, podiumSelections: draftRef.current.podiumSelections }
-          : applyLocalPodium(merged);
+    const acceptRoom = (next, fromLiveState = false) => {
+      const previous = roomRef.current;
+      if (!next || (next.roomId || next.code) !== roomId ||
+          !shouldApplyGoldenBellRoomState(previous, next)) return;
+      if (fromLiveState) updateClock(next);
+
+      const sameSession = previous.createdAt === next.createdAt;
+      const ended = next.status === "FINISHED" || next.status === "EXPIRED";
+      const merged = withEliminationHistory(sameSession ? previous : null, {
+        ...(sameSession ? previous : {}), ...next,
+        podiumSelections: next.podiumSelections ?? (sameSession ? previous.podiumSelections : undefined),
+        students: ended && sameSession && !next.students?.length ? previous.students : (next.students || []),
+        questionNo: ended && sameSession ? next.questionNo || previous.questionNo : next.questionNo,
       });
+      const updated = draftRef.current && draftRef.current.endedAt === merged.endedAt
+        ? { ...merged, podiumSelections: draftRef.current.podiumSelections }
+        : applyLocalPodium(merged);
+      roomRef.current = updated;
+      setRoom(updated);
     };
+    const handleRoomState = (next) => acceptRoom(next, true);
     const handleStorage = (event) => {
       if (event.key === localPodiumKey(roomId)) {
-        if (!draftRef.current) setRoom((previous) => applyLocalPodium(previous));
+        if (!draftRef.current) {
+          roomRef.current = applyLocalPodium(roomRef.current);
+          setRoom(roomRef.current);
+        }
         return;
       }
       if (event.key !== key && event.key !== `golden_bell_room_${roomId}`) return;
@@ -141,9 +156,11 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
 
     const socket = createAppSocket(sessionStorage.getItem("teacherAccessToken") || undefined);
     socketRef.current = socket;
+    let disposed = false;
     const handleConnect = () => {
       setConnection("connecting");
       socket.timeout(8000).emit("golden-bell:join", { roomId }, (joinError, response) => {
+        if (disposed) return;
         if (joinError) setError("Chưa nhận được phản hồi phòng. Đang hiển thị dữ liệu đã lưu.");
         else if (response?.ok === false) setError(response.message || "Không tìm thấy phòng đang hoạt động. Đang hiển thị kết quả đã lưu.");
         else {
@@ -151,14 +168,17 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
           setError("");
           if (response?.hasPodiumResult && response.room?.status === "FINISHED") {
             handlePodiumResult({ roomId, room: response.room });
-          } else if (response?.room) acceptRoom(response.room);
+          } else if (response?.room) {
+            // A finished-room join can return a stored snapshot stamped when the room ended.
+            acceptRoom(response.room, response.room.status !== "FINISHED");
+          }
         }
       });
     };
     const handleDisconnect = () => setConnection("disconnected");
     const handlePodiumResult = (payload) => {
       if (payload?.roomId !== roomId || payload.room?.status !== "FINISHED") return;
-      if (draftRef.current) return;
+      if (draftRef.current || !shouldApplyGoldenBellRoomState(roomRef.current, payload.room)) return;
       let result = payload.room;
       try { result = rememberPodiumResult(result); } catch { /* Show live results even if storage is full. */ }
       acceptRoom(result);
@@ -166,9 +186,10 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleDisconnect);
-    socket.on("golden-bell:room-state", acceptRoom);
+    socket.on("golden-bell:room-state", handleRoomState);
     socket.on("golden-bell:podium-result", handlePodiumResult);
     return () => {
+      disposed = true;
       if (draftRef.current) {
         try { writePodiumDraft(draftRef.current); } catch { /* Retain the in-memory draft if storage is unavailable. */ }
       }
@@ -177,12 +198,12 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
       socket.off("connect_error", handleDisconnect);
-      socket.off("golden-bell:room-state", acceptRoom);
+      socket.off("golden-bell:room-state", handleRoomState);
       socket.off("golden-bell:podium-result", handlePodiumResult);
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, previewRoom]);
+  }, [roomId, previewRoom, updateClock]);
 
   useEffect(() => {
     if (previewRoom) return;
@@ -207,10 +228,13 @@ export default function useGoldenBellRankingRoom(roomId, snapshot, canManage, pr
     getQuestionBankDetail(room.questionBankId, sessionStorage.getItem("teacherAccessToken") || undefined)
       .then((response) => {
         const data = response?.data?.data || response?.data || response;
-        if (!cancelled && (data?.name || data?.title)) setRoom((current) => ({ ...current, questionBankName: data.title || data.name }));
+        if (!cancelled && roomRef.current.questionBankId === room.questionBankId && (data?.name || data?.title)) {
+          roomRef.current = { ...roomRef.current, questionBankName: data.title || data.name };
+          setRoom(roomRef.current);
+        }
       }).catch(() => {});
     return () => { cancelled = true; };
   }, [room.questionBankId, room.questionBankName, previewRoom]);
 
-  return { room, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges };
+  return { room, clockOffset, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges };
 }

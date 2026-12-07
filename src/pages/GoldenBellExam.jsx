@@ -13,6 +13,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { buildAssetUrl } from "../api/client";
 import { createAppSocket } from "../api/socket";
+import { submitGoldenBellAnswer } from "../api/goldenBell";
+import useGoldenBellClock from "../hooks/useGoldenBellClock";
+import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
 import { getCurrentUser } from "../api/student";
 import GoldenBellExamCelebration from "../components/GoldenBellExam/GoldenBellExamCelebration";
 import { getGoldenBellWinner } from "../utils/goldenBellWinner";
@@ -25,27 +28,18 @@ import {
   getQuestionAnswerOptions,
 } from "../utils/questionContent";
 import {
-  GOLDEN_BELL_QUESTION_SECONDS,
-  applyGoldenBellAnswer,
   getDisplayedGoldenBellStudents,
   getGoldenBellStudentAnswer,
   isGoldenBellAnswerPending,
 } from "../utils/goldenBellAnswerReveal";
 
-const QUESTION_SECONDS = GOLDEN_BELL_QUESTION_SECONDS;
-
-const getRemainingSeconds = (room) => {
-  if (!room?.currentQuestion || room.questionEndedAt) return 0;
-
-  const startedAt = Date.parse(room.questionStartedAt || "");
-  if (!Number.isFinite(startedAt)) return QUESTION_SECONDS;
-
-  const durationSeconds = room.questionDurationSeconds || QUESTION_SECONDS;
-  return Math.max(
-    0,
-    Math.ceil((startedAt + durationSeconds * 1000 - Date.now()) / 1000)
-  );
-};
+const matchesAnswerQuestion = (room, submission) =>
+  Boolean(submission &&
+    (room.roomId || room.code) === submission.roomId &&
+    room.createdAt === submission.createdAt &&
+    room.currentQuestion?.id === submission.questionId &&
+    room.questionNo === submission.questionNo &&
+    room.questionStartedAt === submission.questionStartedAt);
 
 const createStudentId = () => {
   const authenticatedUserId = localStorage.getItem("userId");
@@ -153,15 +147,15 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
   const navigate = useNavigate();
   const roomKey = `golden_bell_room_${roomId}`;
 
-  const [question, setQuestion] = useState(null);
-  const [selectedAnswer, setSelectedAnswer] = useState(null);
-  const [questionNo, setQuestionNo] = useState(0);
+  const [pendingAnswer, setPendingAnswer] = useState(null);
   const [studentId] = useState(() => previewRoom?.students[0]?.id ?? createStudentId());
   const [studentName] = useState(() => previewRoom?.students[0]?.name ?? getDefaultStudentName());
   const [room, setRoom] = useState(() => previewRoom ?? getInitialRoom(roomKey, roomId));
-  const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    getRemainingSeconds(room)
-  );
+  const [clockOffset, setClockOffset] = useState(0);
+  const question = room.currentQuestion;
+  const questionNo = room.questionNo || 0;
+  const now = useGoldenBellClock(!previewRoom && Boolean(question) && !room.questionEndedAt);
+  const remainingSeconds = getGoldenBellRemainingSeconds(room, clockOffset, now);
   const [socketStatus, setSocketStatus] = useState(previewRoom ? "connected" : "connecting");
   const [roomError, setRoomError] = useState("");
   const [connectionError, setConnectionError] = useState("");
@@ -169,7 +163,8 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
   const socketRef = useRef(null);
   const roomRef = useRef(room);
-  const lastQuestionIdRef = useRef(null);
+  const pendingAnswerRef = useRef(null);
+  const clockSampleRef = useRef(null);
   const eliminationNoticeRef = useRef("");
   const retryConnectionRef = useRef(null);
 
@@ -190,15 +185,14 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
   const displayedCurrentStudent = displayedStudents.find((student) => student.id === studentId);
   const winner = getGoldenBellWinner(room);
   const isCurrentStudentWinner = winner?.id === studentId;
-  // The answer already synced for this question, so a reload cannot answer twice.
+  // The server's saved answer also restores the selection after a reload.
   const savedAnswer = getGoldenBellStudentAnswer(currentStudent, room.currentQuestion ? room.questionNo : 0);
-  const effectiveSelectedAnswer = selectedAnswer || (savedAnswer
-    ? answers.find((answer) => answer.id === savedAnswer.answerId) || { id: savedAnswer.answerId, isCorrect: savedAnswer.isCorrect }
-    : null);
-  const hasSelected = Boolean(effectiveSelectedAnswer);
-  const isCorrect = Boolean(effectiveSelectedAnswer?.isCorrect);
-  const selectedAnswerIndex = answers.findIndex((answer) => answer.id === effectiveSelectedAnswer?.id);
-  const showAnswerResult = hasSelected && !isAnswerPending;
+  const isSendingAnswer = matchesAnswerQuestion(room, pendingAnswer);
+  const selectedAnswerId = isSendingAnswer ? pendingAnswer.answerId : savedAnswer?.answerId;
+  const hasSelected = Boolean(savedAnswer);
+  const isCorrect = Boolean(savedAnswer?.isCorrect);
+  const selectedAnswerIndex = answers.findIndex((answer) => answer.id === selectedAnswerId);
+  const showAnswerResult = hasSelected && !isSendingAnswer && !isAnswerPending;
   const isEliminated = displayedCurrentStudent?.status === "eliminated";
   const isWaitingForNextQuestion = isWaitingAfterGoldenBellRevival(currentStudent, room.questionNo);
   const isQuestionClosed = Boolean(room.questionEndedAt) || Boolean(room.currentQuestion && remainingSeconds <= 0) || room.status === "FINISHED" || room.status === "EXPIRED";
@@ -213,7 +207,6 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
     handledRevivalRef.current = revision;
     previousStudentStatusRef.current = currentStudent?.status;
     if (!wasRevived) return;
-    setSelectedAnswer(null);
     eliminationNoticeRef.current = "";
     toast.dismiss(`golden-bell-elimination-${studentId}`);
     toast.success("Bạn đã được hồi sinh! Chờ câu hỏi kế tiếp để tiếp tục thi đấu.", { duration: 5000 });
@@ -235,23 +228,11 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
         : "Đang trong sân"
     : "Chưa vào sân";
 
-  const saveRoom = useCallback(
-    (nextRoom, { emitSocket = true } = {}) => {
-      nextRoom = withEliminationHistory(roomRef.current, nextRoom);
-      roomRef.current = nextRoom;
-      setRoom(nextRoom);
-      localStorage.setItem(roomKey, JSON.stringify(nextRoom));
-
-      if (emitSocket && socketRef.current?.connected) {
-        socketRef.current.emit("golden-bell:sync", {
-          roomId,
-          room: nextRoom,
-        });
-      }
-    },
-    [roomId, roomKey]
-  );
-
+  const updateClock = useCallback((serverNow) => {
+    if (serverNow === clockSampleRef.current) return;
+    clockSampleRef.current = serverNow;
+    setClockOffset(getGoldenBellClockOffset(serverNow, Date.now()));
+  }, []);
 
   useEffect(() => {
     if (previewRoom) return;
@@ -260,9 +241,10 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
       try {
         const nextRoom = JSON.parse(event.newValue);
+        if ((nextRoom?.roomId || nextRoom?.code) !== roomId || !Array.isArray(nextRoom.students) ||
+            !shouldApplyGoldenBellRoomState(roomRef.current, nextRoom)) return;
         roomRef.current = nextRoom;
         setRoom(nextRoom);
-        setRemainingSeconds(getRemainingSeconds(nextRoom));
       } catch {
         // Ignore invalid updates.
       }
@@ -270,7 +252,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [roomKey, previewRoom]);
+  }, [roomId, roomKey, previewRoom]);
 
   useEffect(() => {
     if (previewRoom) return;
@@ -347,13 +329,17 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
     const handleRoomState = (nextRoom) => {
       if (!nextRoom || String(nextRoom.roomId || nextRoom.code) !== String(roomId)) return;
+      const previousRoom = roomRef.current;
+      if (!shouldApplyGoldenBellRoomState(previousRoom, nextRoom)) return;
+      const sameSession = previousRoom.createdAt === nextRoom.createdAt;
+      updateClock(nextRoom.serverNow);
       // A valid room broadcast also confirms admission, even before the join ack.
       hasJoinedRoom = true;
       joinRevision += 1;
       setSocketStatus("connected");
       setRoomError("");
       setConnectionError("");
-      nextRoom = withEliminationHistory(roomRef.current, nextRoom);
+      nextRoom = withEliminationHistory(sameSession ? previousRoom : null, nextRoom);
       // Existing server room entries can still contain the profile from the first join.
       if (profile) {
         nextRoom = {
@@ -366,14 +352,13 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
       if (nextRoom.status === "FINISHED" || nextRoom.status === "EXPIRED") {
         const finalRoom = {
-          ...roomRef.current,
+          ...(sameSession ? previousRoom : {}),
           ...nextRoom,
-          students: nextRoom.students?.length ? nextRoom.students : roomRef.current.students,
-          questionNo: nextRoom.questionNo || roomRef.current.questionNo,
+          students: nextRoom.students.length || !sameSession ? nextRoom.students : previousRoom.students,
+          questionNo: nextRoom.questionNo || (sameSession ? previousRoom.questionNo : 0),
         };
         roomRef.current = finalRoom;
         setRoom(finalRoom);
-        setRemainingSeconds(0);
         localStorage.setItem(roomKey, JSON.stringify(finalRoom));
         if (nextRoom.status === "FINISHED") {
           setRoomError("");
@@ -390,7 +375,6 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
       if (!nextRoom.students) return;
       roomRef.current = nextRoom;
       setRoom(nextRoom);
-      setRemainingSeconds(getRemainingSeconds(nextRoom));
       localStorage.setItem(roomKey, JSON.stringify(nextRoom));
     };
 
@@ -416,59 +400,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, roomKey, studentId, studentName, previewRoom]);
-
-  useEffect(() => {
-    const currentQuestionId = room.currentQuestion?.id;
-    if (previewRoom || !currentQuestionId) return undefined;
-
-    const timer = window.setInterval(() => {
-      setRemainingSeconds(
-        getRemainingSeconds({
-          currentQuestion: { id: currentQuestionId },
-          questionStartedAt: room.questionStartedAt,
-          questionDurationSeconds: room.questionDurationSeconds,
-          questionEndedAt: room.questionEndedAt,
-        })
-      );
-    }, 250);
-
-    return () => window.clearInterval(timer);
-  }, [
-    previewRoom,
-    room.currentQuestion?.id,
-    room.questionDurationSeconds,
-    room.questionEndedAt,
-    room.questionStartedAt,
-  ]);
-
-  useEffect(() => {
-    roomRef.current = room;
-
-    if (!room.currentQuestion) return;
-
-    setQuestion(room.currentQuestion);
-    setQuestionNo(room.questionNo || 1);
-
-    if (lastQuestionIdRef.current !== room.currentQuestion.id) {
-      lastQuestionIdRef.current = room.currentQuestion.id;
-      setSelectedAnswer(null);
-    }
-  }, [room]);
-
-  useEffect(() => {
-    setQuestion(null);
-    setSelectedAnswer(null);
-    setQuestionNo(0);
-
-    if (roomRef.current.currentQuestion) {
-      setQuestion(roomRef.current.currentQuestion);
-      setQuestionNo(roomRef.current.questionNo || 1);
-      lastQuestionIdRef.current = roomRef.current.currentQuestion.id;
-    } else {
-      lastQuestionIdRef.current = null;
-    }
-  }, [roomId]);
+  }, [roomId, roomKey, studentId, studentName, previewRoom, updateClock]);
 
   useEffect(() => {
     if (!isEliminated || !currentStudent) return;
@@ -489,62 +421,84 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
     toast.success("Chính xác! Bạn được đi tiếp.");
   }, [hasSelected, isAnswerPending, isCorrect, room.answerRevealed, room.questionNo, roomId]);
 
-  const updateCurrentStudent = useCallback(
-    (updater) => {
-      const existingStudent = room.students.find((student) => student.id === studentId);
-      if (!existingStudent) return;
-
-      saveRoom({
-        ...room,
-        students: room.students.map((student) =>
-          student.id === studentId ? updater(student) : student
-        ),
-      });
-    },
-    [room, saveRoom, studentId]
-  );
-
-  const handleSelectAnswer = (answer) => {
-    if (!answer || (hasSelected && !canChangeAnswer)) return;
-    if (effectiveSelectedAnswer?.id === answer.id) return;
+  const handleSelectAnswer = async (answer) => {
+    const currentRoom = roomRef.current;
+    if (!answer || (hasSelected && !canChangeAnswer) || isSendingAnswer ||
+        matchesAnswerQuestion(currentRoom, pendingAnswerRef.current)) return;
+    if (!currentRoom.currentQuestion || currentRoom.currentQuestion.id !== question?.id ||
+        currentRoom.questionNo !== questionNo || currentRoom.createdAt !== room.createdAt ||
+        currentRoom.questionStartedAt !== room.questionStartedAt || selectedAnswerId === answer.id) return;
     if (socketStatus !== "connected") {
       toast.error("Chờ kết nối lại phòng thi trước khi trả lời.");
       return;
     }
-
     if (!currentStudent) {
       toast.error("Học sinh cần join phòng trước khi trả lời");
       return;
     }
-
     if (isEliminated) {
       toast.error("Bạn đã bị loại và không thể tiếp tục trả lời.");
       return;
     }
-
     if (isWaitingForNextQuestion) {
       toast("Bạn đã được hồi sinh. Chờ giáo viên phát câu hỏi kế tiếp.");
       return;
     }
-
     if (isQuestionClosed) {
       toast.error("Đã hết thời gian trả lời câu hỏi này.");
       return;
     }
 
-    const previousIsCorrect = hasSelected ? Boolean(effectiveSelectedAnswer.isCorrect) : null;
-    setSelectedAnswer(answer);
-    updateCurrentStudent((student) => applyGoldenBellAnswer(student, {
-      questionNo,
+    const socket = socketRef.current;
+    const submission = {
+      roomId,
+      studentId,
+      questionNo: currentRoom.questionNo,
+      questionId: currentRoom.currentQuestion.id,
       answerId: answer.id,
-      isCorrect: Boolean(answer.isCorrect),
-      previousIsCorrect,
-    }));
+      createdAt: currentRoom.createdAt,
+      questionStartedAt: currentRoom.questionStartedAt,
+    };
+    pendingAnswerRef.current = submission;
+    setPendingAnswer(submission);
 
-    if (isAnswerPending) {
-      toast(hasSelected ? "Đã đổi đáp án." : "Đã chọn đáp án. Bạn có thể đổi trước khi hết giờ.", { id: `golden-bell-answer-${studentId}` });
-    } else if (answer.isCorrect) {
-      toast.success("Chính xác");
+    try {
+      const response = await submitGoldenBellAnswer(socket, submission);
+      const latestRoom = roomRef.current;
+      if (socketRef.current !== socket || !matchesAnswerQuestion(latestRoom, submission)) return;
+      const nextRoom = {
+        ...latestRoom,
+        revision: response.revision ?? 0,
+        serverNow: response.serverNow,
+        students: latestRoom.students.map((student) => student.id === studentId
+          ? { ...student, ...response.student, avatar: student.avatar, schoolName: student.schoolName, className: student.className }
+          : student),
+      };
+      if (shouldApplyGoldenBellRoomState(latestRoom, nextRoom)) {
+        updateClock(nextRoom.serverNow);
+        roomRef.current = nextRoom;
+        setRoom(nextRoom);
+      }
+
+      const confirmedRoom = roomRef.current;
+      const confirmedStudent = confirmedRoom.students.find((student) => student.id === studentId);
+      const confirmedAnswer = getGoldenBellStudentAnswer(confirmedStudent, submission.questionNo);
+      if (confirmedAnswer?.answerId !== submission.answerId) return;
+
+      if (isGoldenBellAnswerPending(confirmedRoom) && !confirmedRoom.questionEndedAt) {
+        toast(hasSelected ? "Đã đổi đáp án." : "Đã chọn đáp án. Bạn có thể đổi trước khi hết giờ.", { id: `golden-bell-answer-${studentId}` });
+      } else if (!isAnswerPending && confirmedAnswer.isCorrect) {
+        toast.success("Chính xác");
+      }
+    } catch (error) {
+      if (socketRef.current === socket && matchesAnswerQuestion(roomRef.current, submission)) {
+        toast.error(error.message || "Không thể gửi đáp án.");
+      }
+    } finally {
+      if (pendingAnswerRef.current === submission) {
+        pendingAnswerRef.current = null;
+        if (socketRef.current === socket) setPendingAnswer(null);
+      }
     }
   };
 
@@ -603,7 +557,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
   }
 
   const isTimeLow = Boolean(question) && remainingSeconds <= 5;
-  const isAnswerLocked = (hasSelected && !canChangeAnswer) || isEliminated || isQuestionClosed || isWaitingForNextQuestion || socketStatus !== "connected";
+  const isAnswerLocked = isSendingAnswer || (hasSelected && !canChangeAnswer) || isEliminated || isQuestionClosed || isWaitingForNextQuestion || socketStatus !== "connected";
   const statusChipClass = displayedCurrentStudent?.status === "eliminated"
     ? "bg-red-100 text-red-700"
     : displayedCurrentStudent?.status === "passed"
@@ -698,7 +652,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
                   const answerChain = buildContentChain(answer);
                   const answerImages = answerChain.filter((item) => item.contentType === "IMAGE");
                   const answerExtras = answerChain.filter((item) => item.contentType !== "IMAGE");
-                  const isSelectedAnswer = effectiveSelectedAnswer?.id === answer.id;
+                  const isSelectedAnswer = selectedAnswerId === answer.id;
                   const showCorrect = showAnswerResult && answer.isCorrect;
                   const showWrong = showAnswerResult && isSelectedAnswer && !answer.isCorrect;
 
@@ -786,7 +740,9 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-gray-200 bg-white px-3 py-2 sm:px-4">
         <div className="min-w-0 text-sm font-semibold">
-          {isEliminated ? (
+          {isSendingAnswer ? (
+            <p role="status" className="text-yellow-800">Đang gửi đáp án…</p>
+          ) : isEliminated ? (
             <p className="flex items-center gap-1.5 text-red-700"><XCircle size={18} className="shrink-0" />Bạn đã hạ bảng. Bạn vẫn có thể xem các câu tiếp theo.</p>
           ) : isWaitingForNextQuestion ? (
             <p className="text-green-700">Bạn đã được hồi sinh. Chờ câu tiếp theo để tiếp tục thi đấu.</p>
@@ -862,7 +818,7 @@ const GoldenBellExam = ({ previewRoom }) => {
   const { id } = useParams();
   const roomId = previewRoom?.roomId || (id || "").trim().toUpperCase();
 
-  return roomId ? <GoldenBellRoom roomId={roomId} previewRoom={previewRoom} /> : <GoldenBellLobby />;
+  return roomId ? <GoldenBellRoom key={roomId} roomId={roomId} previewRoom={previewRoom} /> : <GoldenBellLobby />;
 };
 
 export default GoldenBellExam;

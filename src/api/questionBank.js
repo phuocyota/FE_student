@@ -87,7 +87,8 @@ export const getQuestionBankOptions = async (token) => {
 
 export const getRandomQuestion = async (
   questionBankId,
-  excludeQuestionIds = []
+  excludeQuestionIds = [],
+  { difficulty } = {}
 ) => {
   const params = new URLSearchParams();
   const excludedIds = excludeQuestionIds.filter(Boolean);
@@ -95,6 +96,7 @@ export const getRandomQuestion = async (
   if (excludedIds.length > 0) {
     params.set("excludeQuestionIds", excludedIds.join(","));
   }
+  if (difficulty) params.set("difficulty", difficulty);
 
   const query = params.toString();
   const url = `${API.QUESTION_BANK.RANDOM(questionBankId)}${

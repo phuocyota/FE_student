@@ -1,22 +1,18 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import RankingHeader from "./RankingHeader";
 import RankingPodium from "./RankingPodium";
 import RankingParticipants from "./RankingParticipants";
+import useGoldenBellClock from "../../hooks/useGoldenBellClock";
 import useGoldenBellRankingRoom from "../../hooks/useGoldenBellRankingRoom";
 import { getRankingSelectionView, getPodiumEditSecondsRemaining } from "../../utils/goldenBellRanking";
 
-export default function RankingRoom({ roomId, snapshot, returnTo, canManage, previewRoom }) {
-  const { room, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges } = useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom);
+export default function RankingRoom({ roomId, snapshot, returnTo, canManage, previewRoom, initialClockOffset }) {
+  const { room, clockOffset, connection, error, choosePodiumRank, submitPodium, submissionState, hasDraftChanges } = useGoldenBellRankingRoom(roomId, snapshot, canManage, previewRoom, initialClockOffset);
   const { ranking, participants, assignable } = useMemo(() => getRankingSelectionView(room), [room]);
   const [draggedStudentId, setDraggedStudentId] = useState(null);
   const draggedStudent = participants.find((student) => student.id === draggedStudentId);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (previewRoom) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [previewRoom]);
-  const editSeconds = getPodiumEditSecondsRemaining(room, now);
+  const now = useGoldenBellClock(canManage && !previewRoom && room.status === "FINISHED");
+  const editSeconds = getPodiumEditSecondsRemaining(room, now + clockOffset);
   const canEdit = canManage && editSeconds > 0 && submissionState !== "sending" && submissionState !== "sent";
 
   return (

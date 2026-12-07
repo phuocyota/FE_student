@@ -28,3 +28,42 @@
     });
   });
 };
+
+const answerErrors = {
+  "Room not found": "Không tìm thấy phòng thi.",
+  "Room expired": "Phòng thi đã hết hạn.",
+  "Room has ended": "Phòng thi đã kết thúc.",
+  "Question mismatch": "Câu hỏi đã thay đổi. Vui lòng chọn đáp án cho câu hiện tại.",
+  "Question closed": "Đã hết thời gian trả lời câu hỏi này.",
+  "Student not found": "Không tìm thấy học sinh trong phòng.",
+  "Student eliminated": "Bạn đã bị loại và không thể tiếp tục trả lời.",
+  "Waiting after revival": "Bạn đã được hồi sinh. Chờ giáo viên phát câu hỏi kế tiếp.",
+  "Already answered": "Bạn đã chốt đáp án cho câu này.",
+  "Invalid answer": "Đáp án không hợp lệ.",
+  "Invalid answer payload": "Thông tin gửi đáp án không hợp lệ.",
+  "Join the room before answering": "Vui lòng kết nối lại phòng trước khi trả lời.",
+};
+
+export const submitGoldenBellAnswer = (
+  socket,
+  { roomId, studentId, questionNo, questionId, answerId },
+  { timeoutMs = 8000 } = {},
+) => {
+  if (!socket?.connected) return Promise.reject(new Error("Chờ kết nối lại phòng thi trước khi trả lời."));
+
+  return new Promise((resolve, reject) => {
+    socket.timeout(timeoutMs).emit(
+      "golden-bell:answer",
+      { roomId, studentId, questionNo, questionId, answerId },
+      (error, response) => {
+        if (error) {
+          reject(new Error("Chưa nhận được xác nhận từ máy chủ, vui lòng chọn lại."));
+        } else if (response?.ok !== true || response.student?.id !== studentId) {
+          reject(new Error(answerErrors[response?.message] || "Máy chủ chưa xác nhận đáp án."));
+        } else {
+          resolve(response);
+        }
+      },
+    );
+  });
+};

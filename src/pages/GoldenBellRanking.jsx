@@ -24,6 +24,7 @@ export default function GoldenBellRanking({ preview = false, previewRoom }) {
           roomId={roomId}
           canManage={canManage}
           snapshot={location.state?.room}
+          initialClockOffset={location.state?.room?.roomId === roomId ? location.state.clockOffset : undefined}
           previewRoom={previewRoom}
           returnTo={returnTo}
         />

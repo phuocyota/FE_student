@@ -7,6 +7,7 @@ import {
   getAdminQuestionBankQuestions,
   importAdminQuestionBankPdf,
   removeAdminQuestionBankResource,
+  updateAdminQuestionDifficulty,
 } from "../../api/admin";
 import { getQuestionAnswerOptions } from "../../utils/questionContent";
 
@@ -36,6 +37,25 @@ const buildAnswerParts = (answer, answersById) => {
 };
 
 function QuestionItem({ question, index }) {
+  const [difficulty, setDifficulty] = useState(question.difficulty ?? "EASY");
+  const [isSavingDifficulty, setIsSavingDifficulty] = useState(false);
+  const [difficultyError, setDifficultyError] = useState("");
+
+  const handleDifficultyChange = async (nextDifficulty) => {
+    if (isSavingDifficulty || nextDifficulty === difficulty) return;
+    setIsSavingDifficulty(true);
+    setDifficulty(nextDifficulty);
+    setDifficultyError("");
+    try {
+      await updateAdminQuestionDifficulty(question.id, nextDifficulty);
+    } catch (error) {
+      setDifficulty(difficulty);
+      setDifficultyError(error.message || "Không thể cập nhật độ khó.");
+    } finally {
+      setIsSavingDifficulty(false);
+    }
+  };
+
   const answers = getQuestionAnswerOptions(question);
   const answersById = new Map((question.answers || []).map((answer) => [answer.id, answer]));
   // API mới trả "chain" gồm phần gốc + các phần nối tiếp (thường là hình ảnh của câu hỏi)
@@ -48,6 +68,21 @@ function QuestionItem({ question, index }) {
         <span className="font-semibold text-emerald-900">Câu {index + 1}</span>
         {question.type && <span className="rounded bg-slate-100 px-1.5 py-0.5">{question.type}</span>}
         {question.point != null && <span>{question.point} điểm</span>}
+        <div role="group" aria-label={`Độ khó câu ${index + 1}`} aria-busy={isSavingDifficulty} className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+          {Object.entries({ EASY: "Dễ", HARD: "Khó" }).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={difficulty === value}
+              disabled={isSavingDifficulty}
+              onClick={() => handleDifficultyChange(value)}
+              className={`rounded px-2 py-0.5 font-semibold disabled:cursor-wait ${difficulty === value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-200"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {difficultyError && <span role="alert" className="text-red-700">{difficultyError}</span>}
       </div>
       <div className="space-y-2">
         {questionParts.map((part) => (

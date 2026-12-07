@@ -83,10 +83,10 @@ export const getPodiumEditSecondsRemaining = (room, now = Date.now()) => {
   return Math.max(0, Math.ceil((endedAt + 60_000 - now) / 1000));
 };
 
-export const canSelectPodiumRank = (room, rank) => [1, 2, 3].includes(rank) && getPodiumEditSecondsRemaining(room) > 0;
+export const canSelectPodiumRank = (room, rank, now) => [1, 2, 3].includes(rank) && getPodiumEditSecondsRemaining(room, now) > 0;
 
-export const updatePodiumSelection = (room, rank, studentId) => {
-  if (!canSelectPodiumRank(room, rank)) throw new Error("Chỉ được chỉnh hạng 1, 2, 3 trong 1 phút sau khi kết thúc sàn đấu.");
+export const updatePodiumSelection = (room, rank, studentId, now) => {
+  if (!canSelectPodiumRank(room, rank, now)) throw new Error("Chỉ được chỉnh hạng 1, 2, 3 trong 1 phút sau khi kết thúc sàn đấu.");
   if (studentId && !room.students?.some((student) => student.id === studentId)) throw new Error("Không tìm thấy thí sinh trong phòng.");
   let selections = getPodiumSelections(room);
   if (!Object.keys(selections).length) {
@@ -130,8 +130,8 @@ export const withEliminationHistory = (previous, next) => {
 
 export const rankingCacheKey = (roomId) => `golden_bell_ranking_live_${roomId}`;
 
-export const openGoldenBellRanking = (navigate, room, returnTo) => {
+export const openGoldenBellRanking = (navigate, room, returnTo, clockOffset) => {
   const roomId = room.roomId || room.code;
   try { localStorage.setItem(rankingCacheKey(roomId), JSON.stringify(room)); } catch { /* Navigation still works if storage is full. */ }
-  navigate(`/xep-hang?room=${encodeURIComponent(roomId)}`, { state: { room, returnTo } });
+  navigate(`/xep-hang?room=${encodeURIComponent(roomId)}`, { state: { room, returnTo, clockOffset } });
 };

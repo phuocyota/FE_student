@@ -95,6 +95,12 @@ export const getAdminQuestionBankQuestions = async (id, signal) => {
   return response?.data;
 };
 
+export const updateAdminQuestionDifficulty = (id, difficulty) =>
+  adminRequest(API.ADMIN.QUESTION_DETAIL(id), {
+    method: "PATCH",
+    body: JSON.stringify({ difficulty }),
+  });
+
 // Xoá toàn bộ câu hỏi, đáp án, phần của một đề (đề vẫn nằm trong bộ đề)
 export const removeAdminQuestionBankResource = (id) =>
   adminRequest(API.ADMIN.QUESTION_BANK_RESOURCE(id), { method: "DELETE" });
