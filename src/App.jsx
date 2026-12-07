@@ -15,7 +15,7 @@ import ExamReview from "./pages/ExamReview";
 import GoldenBellExam from "./pages/GoldenBellExam";
 import GoldenBellArena from "./pages/GoldenBellArena";
 import TeacherGoldenBell from "./pages/TeacherGoldenBell";
-import TeacherGuide from "./pages/TeacherGuide";
+import Guide from "./pages/Guide";
 import GoldenBellRanking from "./pages/GoldenBellRanking";
 import PlacementTest from "./pages/PlacementTest";
 import TeacherTest from "./pages/TeacherTest";
@@ -27,7 +27,7 @@ import AdminRoute from "./components/admin/AdminRoute";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminExamSetView from "./pages/admin/AdminExamSetView";
-import AdminGuide from "./pages/admin/AdminGuide";
+import { GUIDE_PATH, guideSectionPath } from "./config/guideRoutes";
 
 import { Toaster } from "react-hot-toast";
 
@@ -41,6 +41,7 @@ const App = () => {
 
   const shouldHideHeader =
     matchPath("/review", location.pathname) ||
+    matchPath(GUIDE_PATH, location.pathname) ||
     hideHeaderRoutes.includes(location.pathname) ||
     location.pathname.startsWith("/golden-bell-arena") ||
     // Student game room uses the full screen so the question and all answers fit without scrolling.
@@ -59,6 +60,7 @@ const App = () => {
         <Routes>
           {/* 🔥 TRANG KHÔNG HEADER */}
           <Route path="/certificate-view" element={<CertificateView />} />
+          <Route path={GUIDE_PATH} element={<Guide />} />
 
           {/* HOME */}
           <Route path="/" element={<Home />} />
@@ -99,7 +101,7 @@ const App = () => {
           <Route path="/login/random-exam" element={<ExamRandom />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-          <Route path="/admin/huong-dan" element={<AdminGuide />} />
+          <Route path="/admin/huong-dan" element={<Navigate to={guideSectionPath("admin")} replace />} />
           <Route path="/admin/exam-sets/:examSetId" element={<AdminRoute><AdminExamSetView /></AdminRoute>} />
 
           {/* EXAM LIST */}
@@ -166,7 +168,7 @@ const App = () => {
           />
 
           <Route path="/teacher/demo" element={<Navigate to="/teacher" replace />} />
-          <Route path="/teacher/huong-dan" element={<TeacherGuide />} />
+          <Route path="/teacher/huong-dan" element={<Navigate to={guideSectionPath("giao-vien")} replace />} />
           <Route path="/xep-hang" element={<GoldenBellRanking />} />
           <Route
             path="/teacher"

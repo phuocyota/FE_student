@@ -307,7 +307,7 @@ export default function AdminExamSetView() {
             <ArrowLeft aria-hidden="true" size={16} />
             Quay lại trang quản trị
           </Link>
-          <GuideLink to="/admin/huong-dan">Hướng dẫn gắn độ khó</GuideLink>
+          <GuideLink section="admin">Hướng dẫn gắn độ khó</GuideLink>
         </div>
 
         {state.status === "loading" && <p role="status" className="text-sm text-slate-600">Đang tải bộ đề…</p>}

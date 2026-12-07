@@ -97,3 +97,36 @@ node --input-type=module -e 'import { mkdtemp } from "node:fs/promises"; import 
 ```
 
 Không sửa backend, thay đổi symlink `node_modules`, tạo cấu hình tạm trong worktree, commit, push hoặc deploy.
+
+## FE-5 — Một trang hướng dẫn Rung chuông vàng
+
+| File | Thay đổi |
+| --- | --- |
+| `src/pages/Guide.jsx` | Trang dùng chung với hai mục “Giáo viên – điều khiển câu dễ/khó” và “Admin – gắn độ khó”. Giữ nguyên 6 bước giáo viên và 4 bước admin. Mục mặc định là giáo viên khi thiếu `muc` hoặc giá trị không hợp lệ. |
+| `src/config/guideRoutes.js` | Khai báo đường dẫn chung và hàm tạo URL cho từng mục để route, redirect và liên kết dùng cùng định dạng. |
+| `src/App.jsx` | Đăng ký route công khai `/huong-dan`, ẩn Header chung và chuyển hai URL cũ sang đúng mục bằng `Navigate replace`. |
+| `src/components/guide/GuideLink.jsx` | Nhận mục đích đến và mở trong cùng tab. |
+| `src/pages/TeacherGoldenBell.jsx` | Cả bốn liên kết “Hướng dẫn” trỏ đến mục giáo viên. |
+| `src/pages/admin/AdminDashboard.jsx`, `src/pages/admin/AdminExamSetView.jsx` | Liên kết “Hướng dẫn gắn độ khó” trỏ đến mục admin. |
+| `src/components/guide/GuideLayout.jsx`, `src/pages/TeacherGuide.jsx`, `src/pages/admin/AdminGuide.jsx` | Xóa sau khi gộp bố cục và nội dung vào trang chung theo RULE-001. |
+
+Đổi mục bằng thanh đầu trang hoặc liên kết “gắn độ khó cho câu hỏi” cập nhật query bằng `replace`. Nút Quay lại dùng `navigate(-1)` khi chỉ số lịch sử của BrowserRouter lớn hơn 0. Khi vào trực tiếp, nút chuyển về `/teacher` hoặc `/admin` theo mục đang chọn.
+
+### Kết quả kiểm tra FE-5
+
+| Lệnh hoặc kiểm tra | Kết quả |
+| --- | --- |
+| `node --test tests/*.test.js` | PASS, 73/73 test, 0 fail, 0 skipped. |
+| ESLint cho 7 file JS/JSX thêm hoặc sửa, lệnh bên dưới | PASS, exit 0. |
+| Đối chiếu các bước với `050d4b2` | PASS. Nội dung hai danh sách khớp nguyên văn, với đích liên kết trong bước xử lý hết câu đổi sang mục admin. |
+| Kiểm tra bundle production với BrowserRouter trong jsdom | PASS, 8 kịch bản. Kiểm tra mặc định, query không hợp lệ, hai redirect, đổi mục và liên kết trong bài, Header, fallback theo mục, mở cùng tab và quay lại đúng URL ở màn đăng nhập giáo viên, dashboard admin và chi tiết bộ đề admin. Dữ liệu admin được giả lập cục bộ. |
+| `npm run build` | FAIL, exit 1. Sandbox trả `EPERM` khi Vite mở file cấu hình bundle trong `node_modules/.vite-temp` qua symlink. |
+| Build Vite bằng JS API với `configLoader: "runner"`, lệnh bên dưới | PASS, exit 0, 2.508 module. Cache và đầu ra nằm trong `/private/tmp`. Vite cảnh báo về directive `use client`, chunk lớn hơn 500 kB và thư mục đầu ra ngoài project root. |
+| Playwright với Chrome cục bộ | Chrome thoát với `SIGABRT` khi khởi động. Chưa xác minh bố cục trên trình duyệt hoặc luồng vào lại phòng thi đang chạy với backend thật. |
+| `git diff --check` | PASS. |
+
+```sh
+npx eslint src/App.jsx src/config/guideRoutes.js src/components/guide/GuideLink.jsx src/pages/{Guide,TeacherGoldenBell}.jsx src/pages/admin/{AdminDashboard,AdminExamSetView}.jsx
+
+node --input-type=module -e 'import { mkdtemp } from "node:fs/promises"; import { join } from "node:path"; import { build } from "vite"; const directory = await mkdtemp("/private/tmp/golden-bell-fe5-build-"); await build({ configLoader: "runner", cacheDir: join(directory, "cache"), build: { outDir: join(directory, "dist") } });'
+```

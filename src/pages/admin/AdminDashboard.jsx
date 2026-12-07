@@ -30,7 +30,7 @@ export default function AdminDashboard() {
             <span className="max-w-56 truncate font-medium text-slate-700" title={admin?.username}>
               {admin?.username || "Quản trị viên"}
             </span>
-            <GuideLink to="/admin/huong-dan">Hướng dẫn gắn độ khó</GuideLink>
+            <GuideLink section="admin">Hướng dẫn gắn độ khó</GuideLink>
             <button type="button" onClick={logout} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold hover:bg-slate-100">
               <LogOut aria-hidden="true" size={16} />
               Đăng xuất

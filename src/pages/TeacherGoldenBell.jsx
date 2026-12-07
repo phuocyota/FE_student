@@ -805,7 +805,7 @@ const TeacherGoldenBell = ({ preview }) => {
             </button>
           </form>
           <div className="mt-4 flex justify-center">
-            <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
+            <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
           </div>
         </div>
       </div>
@@ -819,7 +819,7 @@ const TeacherGoldenBell = ({ preview }) => {
           <Loader2 className="animate-spin" size={22} />
           Đang tải đề Rung chuông vàng...
         </div>
-        <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
+        <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
       </div>
     );
   }
@@ -973,7 +973,7 @@ const TeacherGoldenBell = ({ preview }) => {
               )}
               {roomId ? "Tạo phòng khác" : "Tạo phòng mới"}
             </button>
-            <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
+            <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
             <button
               type="button"
               onClick={handleLogout}
@@ -1035,7 +1035,7 @@ const TeacherGoldenBell = ({ preview }) => {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={!roomId} onClick={() => openGoldenBellRanking(navigate, { ...room, questionBankName, teacherName: teacher.name }, `/teacher/${questionBankId}?room=${roomId}`, clockOffset)} className="inline-flex items-center gap-2 rounded-lg border border-green-300 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-60"><Trophy size={16} />Xếp hạng</button>
-                  <GuideLink to="/teacher/huong-dan" newTab>Hướng dẫn</GuideLink>
+                  <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
                   <button
                     type="button"
                     onClick={handleCopyStudentLink}
