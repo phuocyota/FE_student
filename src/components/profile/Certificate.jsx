@@ -7,7 +7,11 @@ const Certificate = forwardRef(({ data, positionMode }, ref) => {
   }
 
   // Lấy template config từ certificateTemplates.js
-  const templateConfig = getTemplateConfig(data.subject, data.level, { positionMode });
+  const templateConfig = getTemplateConfig(data.subject, data.level, {
+    positionMode,
+    date: data.date,
+    term: data.term ?? data.period,
+  });
   const bgImage = templateConfig?.bgImage;
   const fieldPositions = templateConfig?.fieldPositions || {
     name: { top: 347, left: 453, fontSize: 29, color: "#000", fontWeight: "600" },

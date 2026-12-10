@@ -1,8 +1,14 @@
 // 🎓 Certificate Templates Configuration
 // Định nghĩa tọa độ (positions) cho từng mẫu certificate
 
-import { CertificateLevel, CertificateSubject } from "./constants";
+import { TemplateType } from "./constants";
+import { CERTIFICATE_2026_POSITIONS } from "./certificate2026Positions";
 import { getPrintPositions } from "./certificatePrintTemplates";
+import {
+  getCertificatePeriod,
+  getTemplateVariant,
+  resolveTemplateKey,
+} from "../utils/certificateTemplateSelect";
 import CDS_BLUE from "../assets/certificates/GCN-GD-CDS-01.png";
 import CDS_RED from "../assets/certificates/GCN-GD-CDS-02.png";
 
@@ -14,6 +20,28 @@ import STEM_RED from "../assets/certificates/GCV-GD-STEM-02.png";
 
 import DIICHI_BLUE from "../assets/certificates/GCN-DIICHI-01.png";
 import DIICHI_RED from "../assets/certificates/GCN-DIICHI-02.png";
+
+import HK1_CDS_01 from "../assets/certificates/2026-2027/HK1/CDS-01.png";
+import HK1_CDS_02 from "../assets/certificates/2026-2027/HK1/CDS-02.png";
+import HK1_KNS_01 from "../assets/certificates/2026-2027/HK1/KNS-01.png";
+import HK1_KNS_02 from "../assets/certificates/2026-2027/HK1/KNS-02.png";
+import HK1_STEM_01 from "../assets/certificates/2026-2027/HK1/STEM-01.png";
+import HK1_STEM_02 from "../assets/certificates/2026-2027/HK1/STEM-02.png";
+import HK1_AI_01 from "../assets/certificates/2026-2027/HK1/AI-01.png";
+import HK1_AI_02 from "../assets/certificates/2026-2027/HK1/AI-02.png";
+import HK1_AI_03 from "../assets/certificates/2026-2027/HK1/AI-03.png";
+
+import CA_NAM_CDS_01 from "../assets/certificates/2026-2027/CA-NAM/CDS-01.png";
+import CA_NAM_CDS_02 from "../assets/certificates/2026-2027/CA-NAM/CDS-02.png";
+import CA_NAM_KNS_01 from "../assets/certificates/2026-2027/CA-NAM/KNS-01.png";
+import CA_NAM_KNS_02 from "../assets/certificates/2026-2027/CA-NAM/KNS-02.png";
+import CA_NAM_STEM_01 from "../assets/certificates/2026-2027/CA-NAM/STEM-01.png";
+import CA_NAM_STEM_02 from "../assets/certificates/2026-2027/CA-NAM/STEM-02.png";
+import CA_NAM_AI_01 from "../assets/certificates/2026-2027/CA-NAM/AI-01.png";
+import CA_NAM_AI_02 from "../assets/certificates/2026-2027/CA-NAM/AI-02.png";
+import CA_NAM_AI_03 from "../assets/certificates/2026-2027/CA-NAM/AI-03.png";
+
+export { SUBJECT_TO_TEMPLATE } from "../utils/certificateTemplateSelect";
 
 const CDS_BLUE_POSITIONS = {
   name: { top: 283, left: 393, fontSize: 27, color: "#000", fontWeight: "600" },
@@ -149,32 +177,43 @@ export const CERTIFICATE_TEMPLATES = {
   }
 };
 
-// 🔄 Map subject tên sang key template
-export const SUBJECT_TO_TEMPLATE = {
-  [CertificateSubject.CDS]: "CDS",
-  [CertificateSubject.KNS]: "KNS",
-  [CertificateSubject.STEM]: "STEM",
-  [CertificateSubject.DIICHI]: "DI-ICHI",
+export const CERTIFICATE_TEMPLATES_BY_YEAR = {
+  2026: {
+    HK1: {
+      CDS: { normal: HK1_CDS_01, excellent: HK1_CDS_02, positions: CERTIFICATE_2026_POSITIONS.CDS },
+      KNS: { normal: HK1_KNS_01, excellent: HK1_KNS_02, positions: CERTIFICATE_2026_POSITIONS.KNS },
+      STEM: { normal: HK1_STEM_01, excellent: HK1_STEM_02, positions: CERTIFICATE_2026_POSITIONS.STEM },
+      AI: { normal: HK1_AI_01, good: HK1_AI_02, excellent: HK1_AI_03, positions: CERTIFICATE_2026_POSITIONS.AI }
+    },
+    CA_NAM: {
+      CDS: { normal: CA_NAM_CDS_01, excellent: CA_NAM_CDS_02, positions: CERTIFICATE_2026_POSITIONS.CDS },
+      KNS: { normal: CA_NAM_KNS_01, excellent: CA_NAM_KNS_02, positions: CERTIFICATE_2026_POSITIONS.KNS },
+      STEM: { normal: CA_NAM_STEM_01, excellent: CA_NAM_STEM_02, positions: CERTIFICATE_2026_POSITIONS.STEM },
+      AI: { normal: CA_NAM_AI_01, good: CA_NAM_AI_02, excellent: CA_NAM_AI_03, positions: CERTIFICATE_2026_POSITIONS.AI }
+    }
+  }
 };
 
-// 🎯 Get template config by subject
 export const getTemplateConfig = (subject, level, options = {}) => {
-  const templateKey = SUBJECT_TO_TEMPLATE[subject?.trim()] || "CDS";
-  const template = CERTIFICATE_TEMPLATES[templateKey];
-  
-  if (!template) return null;
+  const templateKey = resolveTemplateKey(subject);
+  const period = getCertificatePeriod(options.date, options.term);
+  const term = period?.term ?? "HK1";
+  let schoolYearStart = period?.schoolYearStart;
+  let yearTemplate = CERTIFICATE_TEMPLATES_BY_YEAR[schoolYearStart]?.[term]?.[templateKey];
 
-  // 🔥 Check nếu level là "Hoàn thành tốt" hoặc "Xuất sắc" thì dùng red template
-  const isExcellent = level === CertificateLevel.GOOD_COMPLETION || level === CertificateLevel.EXCELLENT;
-  const variant = isExcellent ? "excellent" : "normal";
-  const bgImage = template[variant];
+  if (!yearTemplate && templateKey === TemplateType.AI) {
+    schoolYearStart = 2026;
+    yearTemplate = CERTIFICATE_TEMPLATES_BY_YEAR[schoolYearStart][term][templateKey];
+  }
+
+  const template = yearTemplate ?? CERTIFICATE_TEMPLATES[templateKey];
+  const variant = getTemplateVariant(templateKey, level);
   const printPositions = options.positionMode === "print"
-    ? getPrintPositions(templateKey, variant)
+    ? getPrintPositions(templateKey, variant, { schoolYearStart: yearTemplate ? schoolYearStart : undefined })
     : null;
-  const fieldPositions = printPositions || template.positions?.[variant] || template.positions;
 
   return {
-    bgImage,
-    fieldPositions: printPositions || clonePositions(fieldPositions)
+    bgImage: template[variant],
+    fieldPositions: printPositions ?? clonePositions(template.positions[variant])
   };
 };

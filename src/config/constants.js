@@ -14,6 +14,7 @@ export const CertificateSubject = {
   CDS: "Công dân số",
   KNS: "Kỹ năng sống",
   DIICHI: "DI-ICHI",
+  AI: "AI",
 };
 
 // 📚 Subject Types
@@ -22,6 +23,7 @@ export const SubjectType = {
   KNS: "Kỹ năng sống",
   STEM: "STEM",
   DI_ICHI: "DI-ICHI",
+  AI: "AI",
 };
 
 // 🎯 Exam Status
@@ -45,4 +47,5 @@ export const TemplateType = {
   KNS: "KNS",
   STEM: "STEM",
   DIICHI: "DI-ICHI",
+  AI: "AI",
 };

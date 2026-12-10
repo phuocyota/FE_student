@@ -1,6 +1,8 @@
 // Certificate print positions
 // Chinh toa do trong file nay khi can canh rieng cho ban in.
 
+import { CERTIFICATE_2026_POSITIONS } from "./certificate2026Positions.js";
+
 const CDS_BLUE_PRINT_POSITIONS = {
   name: { top: 273, left: 393, fontSize: 27, color: "#000", fontWeight: "600" },
   className: { top: 326, left: 331, fontSize: 20, color: "#000" },
@@ -110,7 +112,20 @@ const clonePositions = (positions) => Object.fromEntries(
   Object.entries(positions).map(([key, value]) => [key, { ...value }])
 );
 
-export const getPrintPositions = (templateKey, variant) => {
+export const getPrintPositions = (templateKey, variant, { schoolYearStart } = {}) => {
+  const screenPositions = schoolYearStart === 2026
+    ? CERTIFICATE_2026_POSITIONS[templateKey]?.[variant]
+    : null;
+
+  if (screenPositions) {
+    return Object.fromEntries(
+      Object.entries(screenPositions).map(([key, position]) => [
+        key,
+        { ...position, top: position.top - 10 }
+      ])
+    );
+  }
+
   const positions = PRINT_CERTIFICATE_POSITIONS[templateKey]?.[variant];
   return positions ? clonePositions(positions) : null;
 };
