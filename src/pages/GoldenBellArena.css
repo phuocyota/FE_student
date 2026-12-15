@@ -120,6 +120,7 @@
 @media (min-width: 1200px) {
   .arena-main { --arena-question-share: .70; }
 }
+.arena-main.arena-main--board { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1600px) {
   .arena-main { --arena-question-share: .75; }
 }

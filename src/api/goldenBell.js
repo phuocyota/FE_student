@@ -35,6 +35,7 @@ const answerErrors = {
   "Room has ended": "Phòng thi đã kết thúc.",
   "Question mismatch": "Câu hỏi đã thay đổi. Vui lòng chọn đáp án cho câu hiện tại.",
   "Question closed": "Đã hết thời gian trả lời câu hỏi này.",
+  "Question not started": "Chờ giáo viên bắt đầu tính giờ.",
   "Student not found": "Không tìm thấy học sinh trong phòng.",
   "Student eliminated": "Bạn đã bị loại và không thể tiếp tục trả lời.",
   "Waiting after revival": "Bạn đã được hồi sinh. Chờ giáo viên phát câu hỏi kế tiếp.",

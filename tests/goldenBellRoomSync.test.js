@@ -4,6 +4,7 @@ import { submitGoldenBellAnswer } from "../src/api/goldenBell.js";
 import {
   getGoldenBellClockOffset,
   getGoldenBellRemainingSeconds,
+  isGoldenBellQuestionAwaitingStart,
   shouldApplyGoldenBellRoomState,
 } from "../src/utils/goldenBellRoomSync.js";
 
@@ -65,6 +66,32 @@ test("đếm ngược dừng khi câu đóng hoặc phòng kết thúc và hỗ 
   assert.equal(getGoldenBellRemainingSeconds(question, 0, now - 1500), 20);
 });
 
+test("câu hỏi chờ bắt đầu giữ nguyên thời lượng cho tới khi server đặt giờ", () => {
+  const waiting = { currentQuestion: { id: "q1" }, questionAwaitingStart: true };
+  const now = Date.parse(createdAt) + 60_000;
+  assert.equal(isGoldenBellQuestionAwaitingStart(waiting), true);
+  assert.equal(getGoldenBellRemainingSeconds(waiting, 0, now), 20);
+  const customDuration = { ...waiting, questionStartedAt: "invalid", questionDurationSeconds: 15 };
+  assert.equal(isGoldenBellQuestionAwaitingStart(customDuration), true);
+  assert.equal(getGoldenBellRemainingSeconds(customDuration, 30_000, now), 15);
+
+  const started = { ...waiting, questionStartedAt: createdAt };
+  assert.equal(isGoldenBellQuestionAwaitingStart(started), false);
+  assert.equal(getGoldenBellRemainingSeconds(started, 0, Date.parse(createdAt) + 6_250), 14);
+});
+
+test("chỉ câu đang mở với cờ true mới chờ bắt đầu", () => {
+  const waiting = { currentQuestion: { id: "q1" }, questionAwaitingStart: true };
+  assert.equal(isGoldenBellQuestionAwaitingStart(undefined), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, currentQuestion: null }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, questionAwaitingStart: undefined }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, questionAwaitingStart: "true" }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, questionAwaitingStart: false }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, questionEndedAt: createdAt }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, status: "FINISHED" }), false);
+  assert.equal(isGoldenBellQuestionAwaitingStart({ ...waiting, status: "EXPIRED" }), false);
+});
+
 const submission = { roomId: room.roomId, studentId: "s1", questionNo: 2, questionId: "q2", answerId: "a1" };
 
 const mockSocket = (timeoutMs, error, response) => ({
@@ -86,6 +113,9 @@ test("gửi đúng payload đáp án và trả về ACK của server", async () 
 });
 
 test("dịch lỗi server, từ chối ACK sai học sinh và dùng thông báo riêng khi timeout", async () => {
+  await assert.rejects(submitGoldenBellAnswer(mockSocket(8000, null, { ok: false, message: "Question not started" }), submission), {
+    message: "Chờ giáo viên bắt đầu tính giờ.",
+  });
   await assert.rejects(submitGoldenBellAnswer(mockSocket(8000, null, { ok: false, message: "Question closed" }), submission), {
     message: "Đã hết thời gian trả lời câu hỏi này.",
   });

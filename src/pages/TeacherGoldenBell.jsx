@@ -30,6 +30,7 @@ import {
 } from "../api/questionBank";
 import { createAppSocket } from "../api/socket";
 import TeacherGoldenBellCelebration from "../components/TeacherGoldenBell/TeacherGoldenBellCelebration";
+import GoldenBellNumberSeating from "../components/TeacherGoldenBell/GoldenBellNumberSeating";
 import GoldenBellSeatingEditor from "../components/TeacherGoldenBell/GoldenBellSeatingEditor";
 import { getGoldenBellWinner } from "../utils/goldenBellWinner";
 import GoldenBellWinnerBadge from "../components/GoldenBell/GoldenBellWinnerBadge";
@@ -39,7 +40,7 @@ import { openGoldenBellRanking, podiumSelectionsKey, withEliminationHistory } fr
 import { reviveGoldenBellStudentOnServer } from "../api/goldenBell";
 import { isWaitingAfterGoldenBellRevival } from "../utils/goldenBellRevival";
 import useGoldenBellClock from "../hooks/useGoldenBellClock";
-import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, getGoldenBellServerTime, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
+import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, getGoldenBellServerTime, isGoldenBellQuestionAwaitingStart, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
 import useGoldenBellWinnerCompletion from "../hooks/useGoldenBellWinnerCompletion";
 import {
   GOLDEN_BELL_QUESTION_SECONDS,
@@ -53,6 +54,11 @@ import {
 } from "../utils/questionContent";
 
 const QUESTION_DIFFICULTIES = { EASY: "Câu dễ", HARD: "Câu khó" };
+const ROOM_MODES = [
+  { value: "ONLINE", label: "Phòng thi online", description: "Đồng hồ chạy ngay khi phát câu" },
+  { value: "BOARD", label: "Phòng thi bảng", description: "Thi bảng đen: MC đọc xong, giáo viên bấm giờ" },
+];
+const getTeacherRoomWinner = (room) => room.roomMode === "BOARD" ? null : getGoldenBellWinner(room);
 const SYNC_ERRORS = {
   "Teacher authentication is required": "Phiên đăng nhập giáo viên không hợp lệ. Vui lòng đăng nhập lại.",
   "Room not found": "Không tìm thấy phòng thi.",
@@ -104,10 +110,11 @@ const toArray = (value) => {
   return Array.isArray(value) ? value : [value];
 };
 
-const createEmptyRoom = (roomId = "", questionBankId = "") => ({
+const createEmptyRoom = (roomId = "", questionBankId = "", roomMode = "ONLINE") => ({
   roomId,
   code: roomId,
   questionBankId,
+  roomMode,
   currentQuestion: null,
   questionNo: 0,
   usedQuestionIds: [],
@@ -154,6 +161,7 @@ const TeacherGoldenBell = ({ preview }) => {
   const [questionBankSearch, setQuestionBankSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
   const [socketStatus, setSocketStatus] = useState(preview?.room ? "connected" : "connecting");
+  const [isRoomModeMenuOpen, setIsRoomModeMenuOpen] = useState(false);
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isEndingRoom, setIsEndingRoom] = useState(false);
   const [revivingStudentId, setRevivingStudentId] = useState(null);
@@ -164,16 +172,23 @@ const TeacherGoldenBell = ({ preview }) => {
   const [isSeatingOpen, setIsSeatingOpen] = useState(false);
 
   const socketRef = useRef(null);
+  const creatingRoomRef = useRef(false);
   const endingRoomRef = useRef(false);
+  const boardFinishedRef = useRef(false);
   const syncingRoomRef = useRef(false);
   const roomRef = useRef(room);
   const clockOffsetRef = useRef(0);
   const questionBankMenuRef = useRef(null);
+  const roomModeMenuRef = useRef(null);
+  const createRoomButtonRef = useRef(null);
 
+  const isCreateRoomDisabled = isCreatingRoom || socketStatus !== "connected";
   const questionPoolKey = JSON.stringify([roomId, room.createdAt, questionBankId]);
   const isOutOfQuestions = exhaustedQuestions?.key === questionPoolKey ? exhaustedQuestions.difficulties : {};
   const isLoadingQuestion = Boolean(loadingDifficulty);
-  const now = useGoldenBellClock(!preview && Boolean(room.currentQuestion) && !room.questionEndedAt);
+  const isBoardRoom = room.roomMode === "BOARD";
+  const isAwaitingStart = isGoldenBellQuestionAwaitingStart(room);
+  const now = useGoldenBellClock(!preview && Boolean(room.currentQuestion) && !room.questionEndedAt && !isAwaitingStart);
   const remainingSeconds = getGoldenBellRemainingSeconds(room, clockOffset, now);
 
   const students = useMemo(() => toArray(room.students), [room.students]);
@@ -207,7 +222,7 @@ const TeacherGoldenBell = ({ preview }) => {
   const isAnswerPending = isGoldenBellAnswerPending(room);
 
   const isAuthenticated = Boolean(preview?.room || teacher.token);
-  const winner = getGoldenBellWinner(room);
+  const winner = getTeacherRoomWinner(room);
   const isRoomFinished = room.status === "FINISHED" || room.status === "EXPIRED";
   const questionBankName =
     questionBankInfo.id === questionBankId
@@ -250,6 +265,12 @@ const TeacherGoldenBell = ({ preview }) => {
     if (nextRoom.status === "EXPIRED") {
       toast.error("Phòng đã hết hạn sau 24 giờ.");
       navigate(`/teacher/${questionBankId}`, { replace: true });
+    } else if (nextRoom.status === "FINISHED" && normalizedRoom.roomMode === "BOARD") {
+      if (!boardFinishedRef.current) {
+        boardFinishedRef.current = true;
+        toast.success("Phòng thi đã kết thúc.");
+        navigate(`/teacher/${questionBankId}`, { replace: true });
+      }
     } else if (nextRoom.status === "FINISHED" && !keepFinished && !endingRoomRef.current) {
       navigate(`/teacher/${questionBankId}`, { replace: true });
     }
@@ -362,6 +383,32 @@ const TeacherGoldenBell = ({ preview }) => {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isQuestionBankMenuOpen]);
+
+  useEffect(() => {
+    if (!isRoomModeMenuOpen) return undefined;
+
+    const handleOutsideInteraction = (event) => {
+      if (!roomModeMenuRef.current?.contains(event.target)) {
+        setIsRoomModeMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setIsRoomModeMenuOpen(false);
+        createRoomButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsideInteraction);
+    document.addEventListener("focusin", handleOutsideInteraction);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideInteraction);
+      document.removeEventListener("focusin", handleOutsideInteraction);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isRoomModeMenuOpen]);
 
   const loadQuestionBankOptions = useCallback(async () => {
     if (questionBankOptions.length || isLoadingQuestionBanks) return;
@@ -480,7 +527,10 @@ const TeacherGoldenBell = ({ preview }) => {
     };
   }, [acceptRoom, navigate, questionBankId, roomId, teacher.token]);
 
-  const handleCreateRoom = () => {
+  const handleCreateRoom = (roomMode) => {
+    if (creatingRoomRef.current) return;
+    setIsRoomModeMenuOpen(false);
+
     if (!questionBankId) {
       toast.error("Đề Rung chuông vàng đang được tải, vui lòng thử lại");
       return;
@@ -491,11 +541,13 @@ const TeacherGoldenBell = ({ preview }) => {
       return;
     }
 
+    creatingRoomRef.current = true;
     setIsCreatingRoom(true);
     socketRef.current.timeout(8000).emit(
       "golden-bell:create-room",
-      { questionBankId },
+      { questionBankId, roomMode },
       (error, response) => {
+        creatingRoomRef.current = false;
         setIsCreatingRoom(false);
 
         if (error) {
@@ -564,7 +616,7 @@ const TeacherGoldenBell = ({ preview }) => {
   };
 
   const fetchQuestion = async (difficulty) => {
-    if (isRoomFinished || getGoldenBellWinner(roomRef.current) || isLoadingQuestion || syncingRoomRef.current || isOutOfQuestions[difficulty]) return;
+    if (isRoomFinished || getTeacherRoomWinner(roomRef.current) || isLoadingQuestion || syncingRoomRef.current || isOutOfQuestions[difficulty]) return;
     const socket = socketRef.current;
     if (!roomId || !socket?.connected) {
       toast.error("Vui lòng kết nối phòng trước khi phát câu hỏi.");
@@ -590,12 +642,14 @@ const TeacherGoldenBell = ({ preview }) => {
 
       const latestRoom = roomRef.current;
       if (!isSameQuestion(latestRoom) || latestRoom.status === "FINISHED" || latestRoom.status === "EXPIRED" ||
-          endingRoomRef.current || getGoldenBellWinner(latestRoom)) return;
+          endingRoomRef.current || getTeacherRoomWinner(latestRoom)) return;
       await syncRoom({
         ...latestRoom,
         currentQuestion: nextQuestion,
         questionNo: (latestRoom.questionNo || 0) + 1,
         questionDurationSeconds: GOLDEN_BELL_QUESTION_SECONDS,
+        questionAwaitingStart: latestRoom.roomMode === "BOARD",
+        questionStartedAt: undefined,
         questionEndedAt: null,
         answerRevealed: false,
         answerRevealedAt: null,
@@ -621,9 +675,10 @@ const TeacherGoldenBell = ({ preview }) => {
   };
 
   const handleResetRoom = async () => {
-    if (isRoomFinished || isLoadingQuestion || isEndingRoom || getGoldenBellWinner(roomRef.current)) return;
+    if (isRoomFinished || isLoadingQuestion || isEndingRoom || getTeacherRoomWinner(roomRef.current)) return;
     const didSync = await syncRoom({
-      ...createEmptyRoom(roomId, questionBankId),
+      ...createEmptyRoom(roomId, questionBankId, roomRef.current.roomMode),
+      questionAwaitingStart: false,
       answerRevealed: false,
       answerRevealedAt: null,
     });
@@ -633,10 +688,20 @@ const TeacherGoldenBell = ({ preview }) => {
     }
   };
 
+  const handleStartQuestion = () => {
+    const currentRoom = roomRef.current;
+    if (!roomId || !socketRef.current?.connected || syncingRoomRef.current || endingRoomRef.current ||
+        isLoadingQuestion || !isGoldenBellQuestionAwaitingStart(currentRoom)) return;
+    if ((currentRoom.roomId || currentRoom.code) !== roomId) return;
+    void syncRoom({ ...currentRoom, questionAwaitingStart: false });
+  };
+
   const handleRevealAnswer = async () => {
-    if (!roomRef.current?.currentQuestion || isGoldenBellAnswerRevealed(roomRef.current)) return;
-    const didSync = await syncRoom(revealGoldenBellAnswer(roomRef.current, new Date(getGoldenBellServerTime(clockOffset)).toISOString()));
-    if (didSync) toast.success("Đã hiện đáp án cho học sinh và sân thi đấu");
+    const currentRoom = roomRef.current;
+    if (!currentRoom?.currentQuestion || isGoldenBellAnswerRevealed(currentRoom) ||
+        isGoldenBellQuestionAwaitingStart(currentRoom)) return;
+    const didSync = await syncRoom(revealGoldenBellAnswer(currentRoom, new Date(getGoldenBellServerTime(clockOffset)).toISOString()));
+    if (didSync) toast.success(isBoardRoom ? "Đã hiện đáp án trên sân thi đấu" : "Đã hiện đáp án cho học sinh và sân thi đấu");
   };
 
   const handleReviveStudent = async (studentId) => {
@@ -662,19 +727,22 @@ const TeacherGoldenBell = ({ preview }) => {
   };
 
   const handleEndRoom = () => {
-    if (!roomId || !socketRef.current?.connected) return;
+    const socket = socketRef.current;
+    if (!roomId || !socket?.connected || endingRoomRef.current) return;
 
     const shouldEndRoom = window.confirm(
-      `Kết thúc phòng ${roomId}? Học sinh sẽ không thể tiếp tục tham gia hoặc trả lời.`
+      isBoardRoom ? `Kết thúc phòng thi bảng ${roomId}?`
+        : `Kết thúc phòng ${roomId}? Học sinh sẽ không thể tiếp tục tham gia hoặc trả lời.`
     );
     if (!shouldEndRoom) return;
 
     setIsEndingRoom(true);
     endingRoomRef.current = true;
-    socketRef.current.timeout(8000).emit(
+    socket.timeout(8000).emit(
       "golden-bell:end-room",
       { roomId },
       (error, response) => {
+        if (isBoardRoom && (boardFinishedRef.current || socketRef.current !== socket)) return;
         setIsEndingRoom(false);
         endingRoomRef.current = false;
 
@@ -684,6 +752,7 @@ const TeacherGoldenBell = ({ preview }) => {
         }
 
         if (!acceptRoom(response.room, { keepFinished: true }) && roomRef.current.status !== "FINISHED") return;
+        if (isBoardRoom) return;
         const finalRoom = roomRef.current;
         toast.success("Sàn đấu đã kết thúc. Thầy/Cô có 1 phút để điều chỉnh thứ hạng.");
         openGoldenBellRanking(navigate, { ...finalRoom, questionBankName, teacherName: teacher.name }, `/teacher/${questionBankId}`, clockOffsetRef.current);
@@ -692,7 +761,7 @@ const TeacherGoldenBell = ({ preview }) => {
   };
 
   useGoldenBellWinnerCompletion({
-    room, socketRef, connection: socketStatus, enabled: Boolean(teacher.token) && !isEndingRoom,
+    room, socketRef, connection: socketStatus, enabled: !isBoardRoom && Boolean(teacher.token) && !isEndingRoom,
     onStart: () => {
       endingRoomRef.current = true;
       setIsEndingRoom(true);
@@ -826,7 +895,7 @@ const TeacherGoldenBell = ({ preview }) => {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      {!preview && <TeacherGoldenBellCelebration room={room} roomId={roomId} />}
+      {!preview && !isBoardRoom && <TeacherGoldenBellCelebration room={room} roomId={roomId} />}
       {isRoomFinished && <p role="status" className="bg-green-100 px-4 py-3 text-center font-bold text-green-800">Phòng {roomId} đã kết thúc. Thầy/Cô có thể tạo phòng khác để bắt đầu cuộc thi mới.</p>}
       <div className="mx-auto max-w-7xl px-4 py-6">
         <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -960,19 +1029,41 @@ const TeacherGoldenBell = ({ preview }) => {
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={handleCreateRoom}
-              disabled={isCreatingRoom || socketStatus !== "connected"}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-yellow-600 px-4 py-2 font-semibold text-white hover:bg-yellow-700 disabled:opacity-60"
-            >
-              {isCreatingRoom ? (
-                <Loader2 className="animate-spin" size={16} />
-              ) : (
-                <PlusCircle size={16} />
+            <div ref={roomModeMenuRef} className="relative sm:w-60">
+              <button
+                ref={createRoomButtonRef}
+                type="button"
+                onClick={() => setIsRoomModeMenuOpen((isOpen) => !isOpen)}
+                disabled={isCreateRoomDisabled}
+                aria-expanded={isRoomModeMenuOpen}
+                className="inline-flex h-full w-full items-center justify-center gap-2 rounded-lg bg-yellow-600 px-4 py-2 font-semibold text-white hover:bg-yellow-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-600 disabled:opacity-60"
+              >
+                {isCreatingRoom ? (
+                  <Loader2 className="animate-spin" size={16} />
+                ) : (
+                  <PlusCircle size={16} />
+                )}
+                {roomId ? "Tạo phòng khác" : "Tạo phòng mới"}
+                <ChevronDown size={16} className={isRoomModeMenuOpen ? "rotate-180" : ""} />
+              </button>
+              {isRoomModeMenuOpen && (
+                <div className="absolute inset-x-0 z-50 mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
+                  {ROOM_MODES.map(({ value, label, description }, index) => (
+                    <button
+                      key={value}
+                      type="button"
+                      autoFocus={index === 0}
+                      disabled={isCreateRoomDisabled}
+                      onClick={() => handleCreateRoom(value)}
+                      className="block w-full rounded-lg px-3 py-2.5 text-left text-gray-900 hover:bg-yellow-50 focus-visible:bg-yellow-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-yellow-500 disabled:opacity-60"
+                    >
+                      <span className="block text-sm font-semibold">{label}</span>
+                      <span className="mt-0.5 block text-xs text-gray-600">{description}</span>
+                    </button>
+                  ))}
+                </div>
               )}
-              {roomId ? "Tạo phòng khác" : "Tạo phòng mới"}
-            </button>
+            </div>
             <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
             <button
               type="button"
@@ -990,31 +1081,36 @@ const TeacherGoldenBell = ({ preview }) => {
             <Bell className="mx-auto mb-3 text-yellow-600" size={36} />
             <h2 className="text-xl font-bold text-gray-900">Chưa mở phòng thi đấu</h2>
             <p className="mt-1 text-sm text-gray-600">
-              Bấm “Tạo phòng mới” để nhận mã ngẫu nhiên cho học sinh tham gia.
+              Bấm “Tạo phòng mới” và chọn loại phòng để bắt đầu.
             </p>
           </div>
         )}
 
         {roomId && <>
-        <div className="mb-4 grid gap-3 md:grid-cols-4">
+        <div className={`mb-4 grid gap-3 ${isBoardRoom ? "md:grid-cols-[minmax(0,1fr)_360px]" : "md:grid-cols-4"}`}>
           <div className="rounded-lg border border-gray-200 bg-white p-4">
             <p className="text-sm text-gray-500">Mã phòng</p>
             <p className="mt-1 text-2xl font-bold tracking-wider text-gray-900">
               {room.code || "------"}
             </p>
+            <p className="mt-1 text-sm font-medium text-gray-700">
+              {isBoardRoom ? "Phòng thi bảng" : "Phòng thi online"}
+            </p>
           </div>
-          <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-sm text-gray-500">Đã join</p>
-            <p className="mt-1 text-2xl font-bold text-gray-900">{students.length}</p>
-          </div>
-          <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-sm text-gray-500">Qua câu hiện tại</p>
-            <p className="mt-1 text-2xl font-bold text-green-700">{passedStudents.length}</p>
-          </div>
-          <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-sm text-gray-500">Bị loại</p>
-            <p className="mt-1 text-2xl font-bold text-red-600">{eliminatedStudents.length}</p>
-          </div>
+          {!isBoardRoom && <>
+            <div className="rounded-lg border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-500">Đã join</p>
+              <p className="mt-1 text-2xl font-bold text-gray-900">{students.length}</p>
+            </div>
+            <div className="rounded-lg border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-500">Qua câu hiện tại</p>
+              <p className="mt-1 text-2xl font-bold text-green-700">{passedStudents.length}</p>
+            </div>
+            <div className="rounded-lg border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-500">Bị loại</p>
+              <p className="mt-1 text-2xl font-bold text-red-600">{eliminatedStudents.length}</p>
+            </div>
+          </>}
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
@@ -1029,14 +1125,18 @@ const TeacherGoldenBell = ({ preview }) => {
                       <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
                         {QUESTION_DIFFICULTIES[room.currentQuestion.difficulty ?? "EASY"]}
                       </span>
-                      <span className="tabular-nums text-slate-600">Còn {remainingSeconds} giây</span>
+                      <span className="tabular-nums text-slate-600">
+                        {isAwaitingStart
+                          ? isBoardRoom ? <span className="whitespace-nowrap">Chờ bấm giờ</span> : "Chờ bắt đầu tính giờ"
+                          : `Còn ${remainingSeconds} giây`}
+                      </span>
                     </p>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={!roomId} onClick={() => openGoldenBellRanking(navigate, { ...room, questionBankName, teacherName: teacher.name }, `/teacher/${questionBankId}?room=${roomId}`, clockOffset)} className="inline-flex items-center gap-2 rounded-lg border border-green-300 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-60"><Trophy size={16} />Xếp hạng</button>
+                  {!isBoardRoom && <button type="button" disabled={!roomId} onClick={() => openGoldenBellRanking(navigate, { ...room, questionBankName, teacherName: teacher.name }, `/teacher/${questionBankId}?room=${roomId}`, clockOffset)} className="inline-flex items-center gap-2 rounded-lg border border-green-300 px-3 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-60"><Trophy size={16} />Xếp hạng</button>}
                   <GuideLink section="giao-vien">Hướng dẫn</GuideLink>
-                  <button
+                  {!isBoardRoom && <button
                     type="button"
                     onClick={handleCopyStudentLink}
                     disabled={!roomId}
@@ -1044,7 +1144,7 @@ const TeacherGoldenBell = ({ preview }) => {
                   >
                     <Copy size={16} />
                     Copy link học sinh
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     onClick={handleOpenArena}
@@ -1054,10 +1154,10 @@ const TeacherGoldenBell = ({ preview }) => {
                     <ExternalLink size={16} />
                     Mở sân thi đấu
                   </button>
-                  <button type="button" onClick={() => setIsSeatingOpen(true)} disabled={!roomId} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-60">
+                  {!isBoardRoom && <button type="button" onClick={() => setIsSeatingOpen(true)} disabled={!roomId} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-60">
                     <LayoutGrid size={16} />
                     Sơ đồ chỗ ngồi
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     onClick={handleResetRoom}
@@ -1080,10 +1180,21 @@ const TeacherGoldenBell = ({ preview }) => {
                     )}
                     Kết thúc phòng
                   </button>
+                  {(isBoardRoom || isAwaitingStart) && (
+                    <button
+                      type="button"
+                      onClick={handleStartQuestion}
+                      disabled={!roomId || !isAwaitingStart || isRoomFinished || isSyncingRoom || isLoadingQuestion || isEndingRoom || socketStatus !== "connected"}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                    >
+                      <Play size={16} />
+                      {isBoardRoom ? "Bấm giờ" : "Bắt đầu tính giờ"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleRevealAnswer}
-                    disabled={!roomId || !isAnswerPending || isRoomFinished || isSyncingRoom || isLoadingQuestion || socketStatus !== "connected"}
+                    disabled={!roomId || !isAnswerPending || isAwaitingStart || isRoomFinished || isSyncingRoom || isLoadingQuestion || socketStatus !== "connected"}
                     className="inline-flex items-center gap-2 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60"
                   >
                     <Eye size={16} />
@@ -1106,9 +1217,11 @@ const TeacherGoldenBell = ({ preview }) => {
                 </div>
               </div>
 
-              {isAnswerPending && (
+              {isAnswerPending && !isAwaitingStart && (
                 <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
-                  Học sinh và sân thi đấu chưa thấy đáp án đúng. Bấm “Hiện đáp án” để công bố (học sinh sẽ không thể đổi đáp án nữa).
+                  {isBoardRoom
+                    ? "Bấm “Hiện đáp án” để công bố đáp án đúng trên sân thi đấu."
+                    : "Học sinh và sân thi đấu chưa thấy đáp án đúng. Bấm “Hiện đáp án” để công bố (học sinh sẽ không thể đổi đáp án nữa)."}
                 </div>
               )}
 
@@ -1148,7 +1261,7 @@ const TeacherGoldenBell = ({ preview }) => {
             </div>
           </section>
 
-          <aside className="space-y-4">
+          {isBoardRoom ? <GoldenBellNumberSeating key={roomId} roomId={roomId} /> : <aside className="space-y-4">
             <div className="rounded-lg border border-gray-200 bg-white p-4">
               <div className="mb-4 flex items-center gap-2">
                 <Trophy size={18} className="text-yellow-700" />
@@ -1255,10 +1368,10 @@ const TeacherGoldenBell = ({ preview }) => {
                 )}
               </div>
             </div>
-          </aside>
+          </aside>}
         </div>
         </>}
-        {isSeatingOpen && <GoldenBellSeatingEditor roomId={roomId} students={students} token={teacher.token} onClose={() => setIsSeatingOpen(false)} />}
+        {!isBoardRoom && isSeatingOpen && <GoldenBellSeatingEditor roomId={roomId} students={students} token={teacher.token} onClose={() => setIsSeatingOpen(false)} />}
       </div>
     </div>
   );

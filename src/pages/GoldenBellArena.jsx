@@ -24,7 +24,7 @@ import {
 } from "../utils/goldenBellAnswerReveal";
 
 import useGoldenBellClock from "../hooks/useGoldenBellClock";
-import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
+import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, isGoldenBellQuestionAwaitingStart, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
 
 const QUESTION_SECONDS = GOLDEN_BELL_QUESTION_SECONDS;
 
@@ -49,8 +49,10 @@ const GoldenBellArena = ({ previewRoom }) => {
   const [socketStatus, setSocketStatus] = useState(previewRoom ? "connected" : "connecting");
   const [roomError, setRoomError] = useState("");
   const [clockOffset, setClockOffset] = useState(0);
-  const now = useGoldenBellClock(!previewRoom && Boolean(room.currentQuestion) && !room.questionEndedAt);
-  const remainingSeconds = previewRoom ? QUESTION_SECONDS : getGoldenBellRemainingSeconds(room, clockOffset, now);
+  const isBoardRoom = room.roomMode === "BOARD";
+  const isAwaitingStart = isGoldenBellQuestionAwaitingStart(room);
+  const now = useGoldenBellClock(!previewRoom && Boolean(room.currentQuestion) && !room.questionEndedAt && !isAwaitingStart);
+  const remainingSeconds = previewRoom && !isAwaitingStart ? QUESTION_SECONDS : getGoldenBellRemainingSeconds(room, clockOffset, now);
   const roomRef = useRef(room);
   const clockSampleRef = useRef(null);
   const socketRef = useRef(null);
@@ -63,7 +65,7 @@ const GoldenBellArena = ({ previewRoom }) => {
     [room]
   );
   const students = useMemo(() => getDisplayedGoldenBellStudents(revealRoom), [revealRoom]);
-  const seating = useGoldenBellSeating(roomId, !previewRoom);
+  const seating = useGoldenBellSeating(roomId, !previewRoom && !isBoardRoom);
   const seatedStudents = useMemo(() => orderSeatedStudents(students, seating), [students, seating]);
   const ranking = useMemo(() => getGoldenBellRanking(room), [room]);
   const winner = room.status === "FINISHED" ? ranking.find((student) => student.isWinner) : getGoldenBellWinner(revealRoom);
@@ -83,7 +85,7 @@ const GoldenBellArena = ({ previewRoom }) => {
   const questionEndedAt = room.questionEndedAt;
   const showAnswer = isGoldenBellAnswerRevealed(revealRoom);
   const fitQuestion = Boolean(id && !previewRoom && room.currentQuestion && room.status !== "FINISHED" && room.status !== "EXPIRED");
-  const urgentTimer = Boolean(room.currentQuestion && remainingSeconds <= 5);
+  const urgentTimer = !isAwaitingStart && Boolean(room.currentQuestion && remainingSeconds <= 5);
 
   useLayoutEffect(() => {
     if (!fitQuestion) return;
@@ -124,7 +126,7 @@ const GoldenBellArena = ({ previewRoom }) => {
       window.cancelAnimationFrame(frame);
       main.style.removeProperty("--arena-content-scale");
     };
-  }, [fitQuestion, questionContent, answers, showAnswer]);
+  }, [fitQuestion, questionContent, answers, showAnswer, isBoardRoom]);
 
   useEffect(() => {
     if (previewRoom) return;
@@ -145,7 +147,7 @@ const GoldenBellArena = ({ previewRoom }) => {
           setRoomError("Không tìm thấy phòng hoặc phòng đã kết thúc.");
         } else {
           setRoomError("");
-          if (response?.hasPodiumResult && response.room?.status === "FINISHED") {
+          if (response?.hasPodiumResult && response.room?.status === "FINISHED" && response.room.roomMode !== "BOARD") {
             handlePodiumResult({ roomId, room: response.room });
           } else if (response?.room) handleRoomState(response.room);
         }
@@ -173,21 +175,22 @@ const GoldenBellArena = ({ previewRoom }) => {
         : "");
 
       const normalizedRoom = ended
-        ? applyLocalPodium({
+        ? {
             ...(sameSession ? previousRoom : createEmptyRoom(roomId)),
             ...nextRoom,
             students: nextRoom.students?.length || !sameSession ? toArray(nextRoom.students) : previousRoom.students,
             questionNo: nextRoom.questionNo || (sameSession ? previousRoom.questionNo : 0),
             questionEndedAt: nextRoom.questionEndedAt || new Date().toISOString(),
-          })
+          }
         : {
             ...createEmptyRoom(roomId),
             ...nextRoom,
             students: toArray(nextRoom.students),
             usedQuestionIds: toArray(nextRoom.usedQuestionIds),
           };
-      roomRef.current = normalizedRoom;
-      setRoom(normalizedRoom);
+      const nextState = ended && normalizedRoom.roomMode !== "BOARD" ? applyLocalPodium(normalizedRoom) : normalizedRoom;
+      roomRef.current = nextState;
+      setRoom(nextState);
     };
 
     socket.on("connect", handleConnect);
@@ -196,6 +199,7 @@ const GoldenBellArena = ({ previewRoom }) => {
     socket.on("golden-bell:room-state", handleRoomState);
     const handlePodiumResult = (payload) => {
       if (payload?.roomId !== roomId || payload.room?.status !== "FINISHED") return;
+      if (payload.room.roomMode === "BOARD" || roomRef.current.roomMode === "BOARD") return;
       if (!shouldApplyGoldenBellRoomState(roomRef.current, payload.room)) return;
       let result = payload.room;
       try { result = rememberPodiumResult(result); } catch { /* Keep the live result if browser storage is full. */ }
@@ -203,7 +207,7 @@ const GoldenBellArena = ({ previewRoom }) => {
     };
     socket.on("golden-bell:podium-result", handlePodiumResult);
     const handleLocalPodium = (event) => {
-      if (event.key !== localPodiumKey(roomId)) return;
+      if (event.key !== localPodiumKey(roomId) || roomRef.current.roomMode === "BOARD") return;
       const previous = roomRef.current;
       const saved = readLocalPodiumRoom(roomId);
       // The arena may have missed the final room event while disconnected.
@@ -271,9 +275,9 @@ const GoldenBellArena = ({ previewRoom }) => {
 
   return (
     <div className={`arena-page min-h-screen bg-gradient-to-b from-green-50 via-gray-100 to-white text-gray-900 ${room.status === "FINISHED" ? "arena-page--finished" : ""}`}>
-      {!previewRoom && <GoldenBellArenaCelebration room={room} roomId={roomId} />}
+      {!previewRoom && !isBoardRoom && <GoldenBellArenaCelebration room={room} roomId={roomId} />}
       {room.status === "FINISHED" && <p role="status" className="bg-green-100 px-4 py-3 text-center font-bold text-green-800">Phòng thi đã kết thúc.</p>}
-      {room.status === "FINISHED" && <div className="mx-auto w-full max-w-5xl px-4 py-6" aria-live="polite"><RankingPodium ranking={ranking} /></div>}
+      {!isBoardRoom && room.status === "FINISHED" && <div className="mx-auto w-full max-w-5xl px-4 py-6" aria-live="polite"><RankingPodium ranking={ranking} /></div>}
       <div className={`arena-shell${fitQuestion ? " arena-shell--fit" : ""}`}>
         <header className="arena-header text-center">
           <div>
@@ -282,36 +286,41 @@ const GoldenBellArena = ({ previewRoom }) => {
               Đấu trường kiến thức Rung chuông vàng
             </div>
             <h1 className="arena-title font-bold tracking-tight text-gray-900">
-              Sàn thi đấu trực tuyến
+              {isBoardRoom ? "Sàn thi đấu bảng đen" : "Sàn thi đấu trực tuyến"}
             </h1>
+            {isBoardRoom && socketStatus !== "connected" && (
+              <p role="status" className="mt-1 text-sm font-bold text-amber-800">
+                {socketStatus === "connecting" ? "Đang kết nối" : "Mất kết nối"}
+              </p>
+            )}
           </div>
 
-          <div className="arena-status grid grid-cols-2 gap-2 text-center sm:gap-3">
+          <div className={`arena-status grid gap-2 text-center sm:gap-3 ${isBoardRoom ? "grid-cols-1" : "grid-cols-2"}`}>
             <div className="arena-status-item rounded-xl border border-green-200 bg-white shadow-sm">
               <p className="text-xs font-bold uppercase text-gray-500">Câu hiện tại</p>
               <p className="text-2xl font-black text-green-700">
                 {room.questionNo || 0}
               </p>
             </div>
-            <div className="arena-status-item rounded-xl border border-yellow-200 bg-yellow-50 shadow-sm">
+            {!isBoardRoom && <div className="arena-status-item rounded-xl border border-yellow-200 bg-yellow-50 shadow-sm">
               <p className="text-xs font-bold uppercase text-gray-500">Cứu trợ</p>
               <p className="flex items-center justify-center gap-2 text-sm font-bold text-yellow-700">
                 <Gift size={16} />
                 Sẵn sàng
               </p>
-            </div>
+            </div>}
           </div>
           <div
             className={`arena-timer${urgentTimer ? " arena-timer--urgent" : ""}`}
             data-counting={urgentTimer && remainingSeconds > 0 && !questionEndedAt}
           >
-            <p className="text-xs font-bold uppercase tracking-wide">Đồng hồ</p>
+            <p className="text-xs font-bold uppercase tracking-wide">{isAwaitingStart ? "Chờ bắt đầu" : "Đồng hồ"}</p>
             <p className="arena-timer-value font-black">
               00:{String(remainingSeconds).padStart(2, "0")}
             </p>
           </div>
         </header>
-        <main ref={mainRef} className="arena-main">
+        <main ref={mainRef} className={`arena-main${isBoardRoom ? " arena-main--board" : ""}`}>
           <section ref={questionCardRef} aria-label="Nội dung câu hỏi" className="arena-card arena-question-card rounded-2xl border border-gray-200 bg-white shadow-sm">
             <div className="arena-category inline-flex rounded-md bg-yellow-400 px-3 py-1.5 text-xs font-black uppercase tracking-wide text-gray-900">
               Lĩnh vực: Trắc nghiệm
@@ -383,16 +392,18 @@ const GoldenBellArena = ({ previewRoom }) => {
                 <p className="text-2xl font-normal">
                   {roomError || "Chờ giáo viên phát câu hỏi"}
                 </p>
-                <p className="mt-2 text-gray-500">
-                  {roomError
-                    ? "Vui lòng mở lại sân thi đấu từ bảng điều khiển giáo viên."
-                    : `Màn hình sẽ cập nhật trực tiếp theo phòng ${room.code}.`}
-                </p>
+                {!(isBoardRoom && room.status === "FINISHED") && (
+                  <p className="mt-2 text-gray-500">
+                    {roomError
+                      ? "Vui lòng mở lại sân thi đấu từ bảng điều khiển giáo viên."
+                      : `Màn hình sẽ cập nhật trực tiếp theo phòng ${room.code}.`}
+                  </p>
+                )}
               </div>
             )}
           </section>
 
-          <section aria-label="Danh sách thí sinh" className="arena-card arena-students-card rounded-2xl border border-gray-200 bg-white shadow-sm">
+          {!isBoardRoom && <section aria-label="Danh sách thí sinh" className="arena-card arena-students-card rounded-2xl border border-gray-200 bg-white shadow-sm">
             <div className="arena-students-header flex flex-col gap-2 border-b border-gray-200 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-green-700">
                 <Users size={18} />
@@ -432,7 +443,7 @@ const GoldenBellArena = ({ previewRoom }) => {
                 ))}
               </div>
             )}
-          </section>
+          </section>}
         </main>
       </div>
     </div>
