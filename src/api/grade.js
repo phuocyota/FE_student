@@ -1,10 +1,11 @@
 import { apiRequest } from "./client";
 import { API } from "./endpoint";
 
-export const getGrades = () => {
+// Đã đăng nhập thì gửi token để BE trả đúng môn của lớp; mặc định lấy token học sinh
+export const getGrades = (token) => {
   return apiRequest(API.GRADE.GET_ALL, {
     method: "GET",
-    skipAuth: true,
+    token,
   });
 };
 

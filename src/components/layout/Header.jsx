@@ -102,7 +102,9 @@ const Header = () => {
   // api lấy dữ liệu lớp học
   const [grades, setGrades] = useState([]);
   const [subjectsData, setSubjectsData] = useState({});
+  const accessToken = localStorage.getItem("accessToken");
 
+  // Tải lại khi đăng nhập để menu đúng môn của lớp
   useEffect(() => {
     const fetchGrades = async () => {
       try {
@@ -131,7 +133,7 @@ const Header = () => {
     };
 
     fetchGrades();
-  }, []);
+  }, [accessToken]);
 
   /* ====== Helpers ====== */
   const generalRef = useRef();

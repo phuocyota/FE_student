@@ -3,6 +3,7 @@ import { Eye } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getGrades } from "../../api/grade";
 import { listAllAdminExamSets } from "../../api/admin";
+import { ADMIN_TOKEN_KEY } from "../../utils/adminSession";
 
 const inputClass = "min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-emerald-600";
 
@@ -46,7 +47,7 @@ export default function AdminExamSetList() {
 
   useEffect(() => {
     let cancelled = false;
-    getGrades()
+    getGrades(localStorage.getItem(ADMIN_TOKEN_KEY))
       .then((response) => {
         if (!cancelled) setState({ status: "done", grades: toGradeList(response) });
       })
