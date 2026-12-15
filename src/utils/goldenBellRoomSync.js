@@ -16,6 +16,14 @@ export const getGoldenBellClockOffset = (serverNowIso, clientNowMs) => {
 export const getGoldenBellServerTime = (clockOffset = 0, clientNowMs = Date.now()) =>
   clientNowMs + clockOffset;
 
+export const isGoldenBellQuestionAwaitingStart = (room) =>
+  Boolean(room?.currentQuestion) &&
+  room.questionAwaitingStart === true &&
+  !Number.isFinite(Date.parse(room.questionStartedAt || "")) &&
+  !room.questionEndedAt &&
+  room.status !== "FINISHED" &&
+  room.status !== "EXPIRED";
+
 export const getGoldenBellRemainingSeconds = (room, clockOffset = 0, clientNowMs = Date.now()) => {
   if (!room?.currentQuestion || room.questionEndedAt || room.status === "FINISHED" || room.status === "EXPIRED") return 0;
 

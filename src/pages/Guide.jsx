@@ -8,8 +8,9 @@ const teacherSteps = [
     heading: "Chuẩn bị phòng thi",
     content: (
       <>
-        <p>Đăng nhập bằng tài khoản giáo viên. Chọn <strong>Đề thi</strong>, rồi bấm <strong>Tạo phòng mới</strong>.</p>
-        <p>Gửi mã phòng hoặc sao chép đường dẫn tham gia cho học sinh. Bấm <strong>Mở sân thi đấu</strong> và đưa thẻ vừa mở lên máy chiếu.</p>
+        <p>Đăng nhập bằng tài khoản giáo viên. Chọn <strong>Đề thi</strong>, bấm <strong>Tạo phòng mới</strong> hoặc <strong>Tạo phòng khác</strong>, rồi chọn <strong>Phòng thi online</strong> hoặc <strong>Phòng thi bảng</strong> để tạo phòng.</p>
+        <p>Ở <strong>Phòng thi online</strong>, gửi mã phòng hoặc sao chép đường dẫn cho học sinh. Đồng hồ chạy ngay khi phát câu.</p>
+        <p>Bấm <strong>Mở sân thi đấu</strong> và đưa thẻ vừa mở lên máy chiếu.</p>
       </>
     ),
   },
@@ -24,10 +25,20 @@ const teacherSteps = [
     ),
   },
   {
+    heading: "Tổ chức thi bảng đen",
+    content: (
+      <>
+        <p>Chọn <strong>Phòng thi bảng</strong> khi tạo phòng. Thí sinh viết đáp án trên bảng đen tại sân và không cần vào app.</p>
+        <p>Dùng <strong>Sơ đồ số thứ tự</strong> trên trang giáo viên để nhập số thí sinh và chọn số cột. Bấm hai số để đổi chỗ. Sơ đồ được lưu theo phòng trên trình duyệt của giáo viên.</p>
+        <p>Bấm <strong>Mở sân thi đấu</strong> để trình chiếu câu hỏi. Sau khi phát câu, đồng hồ giữ ở <strong>00:{GOLDEN_BELL_QUESTION_SECONDS}</strong>. Khi MC đọc xong, giáo viên bấm <strong>Bấm giờ</strong>, rồi bấm <strong>Hiện đáp án</strong> để chiếu đáp án đúng khi hết giờ.</p>
+      </>
+    ),
+  },
+  {
     heading: "Công bố đáp án",
     content: (
       <>
-        <p>Học sinh có thể đổi đáp án trước khi hết giờ nếu câu hỏi vẫn mở. Bấm <strong>Hiện đáp án</strong> để đóng lượt trả lời và chiếu đáp án đúng cùng kết quả qua câu hoặc bị loại.</p>
+        <p>Ở <strong>Phòng thi online</strong>, học sinh có thể đổi đáp án trước khi hết giờ nếu câu hỏi vẫn mở. Bấm <strong>Hiện đáp án</strong> để đóng lượt trả lời và chiếu đáp án đúng cùng kết quả qua câu hoặc bị loại.</p>
         <p>Sau khi công bố đáp án, chọn độ khó để phát câu tiếp theo.</p>
       </>
     ),
@@ -48,8 +59,9 @@ const teacherSteps = [
     heading: "Hồi sinh, đặt lại và kết thúc",
     content: (
       <>
-        <p><strong>Hồi sinh</strong> cho phép thí sinh bị loại chơi lại từ câu kế tiếp. <strong>Reset phòng</strong> đặt lại lượt thi và danh sách câu đã dùng.</p>
-        <p>Bấm <strong>Xếp hạng</strong> để xem thứ hạng. Khi muốn dừng lượt thi, bấm <strong>Kết thúc phòng</strong> và xác nhận để đóng phòng và mở bảng xếp hạng.</p>
+        <p><strong>Reset phòng</strong> đặt lại lượt thi và danh sách câu đã dùng. Bấm <strong>Kết thúc phòng</strong> và xác nhận để đóng phòng.</p>
+        <p>Ở <strong>Phòng thi online</strong>, dùng <strong>Hồi sinh</strong> để thí sinh bị loại chơi lại từ câu kế tiếp. Bấm <strong>Xếp hạng</strong> để xem thứ hạng. Bảng xếp hạng tự mở khi kết thúc phòng.</p>
+        <p>Ở <strong>Phòng thi bảng</strong>, giáo viên trở về trang đề thi sau khi đóng phòng. Sân thi đấu hiển thị thông báo phòng đã kết thúc.</p>
       </>
     ),
   },

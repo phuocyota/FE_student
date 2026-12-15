@@ -15,7 +15,7 @@ import { buildAssetUrl } from "../api/client";
 import { createAppSocket } from "../api/socket";
 import { submitGoldenBellAnswer } from "../api/goldenBell";
 import useGoldenBellClock from "../hooks/useGoldenBellClock";
-import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
+import { getGoldenBellClockOffset, getGoldenBellRemainingSeconds, isGoldenBellQuestionAwaitingStart, shouldApplyGoldenBellRoomState } from "../utils/goldenBellRoomSync";
 import { getCurrentUser } from "../api/student";
 import GoldenBellExamCelebration from "../components/GoldenBellExam/GoldenBellExamCelebration";
 import { getGoldenBellWinner } from "../utils/goldenBellWinner";
@@ -143,6 +143,8 @@ const GoldenBellLobby = () => {
   );
 };
 
+const BOARD_ROOM_JOIN_NOTICE = "Phòng này thi bảng đen, học sinh không cần vào phòng trên app.";
+
 const GoldenBellRoom = ({ roomId, previewRoom }) => {
   const navigate = useNavigate();
   const roomKey = `golden_bell_room_${roomId}`;
@@ -154,7 +156,8 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
   const [clockOffset, setClockOffset] = useState(0);
   const question = room.currentQuestion;
   const questionNo = room.questionNo || 0;
-  const now = useGoldenBellClock(!previewRoom && Boolean(question) && !room.questionEndedAt);
+  const isAwaitingStart = isGoldenBellQuestionAwaitingStart(room);
+  const now = useGoldenBellClock(!previewRoom && Boolean(question) && !room.questionEndedAt && !isAwaitingStart);
   const remainingSeconds = getGoldenBellRemainingSeconds(room, clockOffset, now);
   const [socketStatus, setSocketStatus] = useState(previewRoom ? "connected" : "connecting");
   const [roomError, setRoomError] = useState("");
@@ -260,6 +263,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
     socketRef.current = socket;
     setSocketStatus("connecting");
     let hasJoinedRoom = false;
+    let boardJoinRejected = false;
     let joinRevision = 0;
     let disposed = false;
     let profile = null;
@@ -283,6 +287,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
       .finally(() => window.clearTimeout(profileTimeout));
 
     const handleConnect = async () => {
+      if (boardJoinRejected) return;
       const revision = ++joinRevision;
       setSocketStatus("connecting");
       setConnectionError("");
@@ -303,6 +308,14 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
         },
         (error, response) => {
           if (disposed || revision !== joinRevision) return;
+          if (!error && response?.ok === false && response.message === "Board room does not accept students") {
+            boardJoinRejected = true;
+            retryConnectionRef.current = null;
+            setSocketStatus("disconnected");
+            setRoomError(BOARD_ROOM_JOIN_NOTICE);
+            socket.disconnect();
+            return;
+          }
           if (error || response?.ok !== true) {
             const message = error
               ? "Socket phòng thi không phản hồi. Vui lòng thử kết nối lại."
@@ -322,13 +335,14 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
     };
 
     const handleDisconnect = () => {
+      if (boardJoinRejected) return;
       joinRevision += 1;
       setSocketStatus("disconnected");
       setConnectionError("Mất kết nối phòng thi. Đang chờ kết nối lại để cập nhật câu hỏi.");
     };
 
     const handleRoomState = (nextRoom) => {
-      if (!nextRoom || String(nextRoom.roomId || nextRoom.code) !== String(roomId)) return;
+      if (boardJoinRejected || !nextRoom || nextRoom.roomMode === "BOARD" || String(nextRoom.roomId || nextRoom.code) !== String(roomId)) return;
       const previousRoom = roomRef.current;
       if (!shouldApplyGoldenBellRoomState(previousRoom, nextRoom)) return;
       const sameSession = previousRoom.createdAt === nextRoom.createdAt;
@@ -423,7 +437,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
 
   const handleSelectAnswer = async (answer) => {
     const currentRoom = roomRef.current;
-    if (!answer || (hasSelected && !canChangeAnswer) || isSendingAnswer ||
+    if (!answer || isGoldenBellQuestionAwaitingStart(currentRoom) || (hasSelected && !canChangeAnswer) || isSendingAnswer ||
         matchesAnswerQuestion(currentRoom, pendingAnswerRef.current)) return;
     if (!currentRoom.currentQuestion || currentRoom.currentQuestion.id !== question?.id ||
         currentRoom.questionNo !== questionNo || currentRoom.createdAt !== room.createdAt ||
@@ -543,7 +557,7 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
           <XCircle className="mx-auto mb-3 text-red-500" size={44} />
           <h1 className="text-xl font-bold text-gray-900">Không vào được phòng</h1>
           <p className="mt-2 text-sm text-gray-600">{roomError}</p>
-          <button type="button" onClick={() => retryConnectionRef.current?.()} className="mt-5 mr-2 rounded-lg border border-green-700 px-5 py-2.5 font-bold text-green-700 hover:bg-green-50">Thử kết nối lại</button>
+          {roomError !== BOARD_ROOM_JOIN_NOTICE && <button type="button" onClick={() => retryConnectionRef.current?.()} className="mt-5 mr-2 rounded-lg border border-green-700 px-5 py-2.5 font-bold text-green-700 hover:bg-green-50">Thử kết nối lại</button>}
           <button
             type="button"
             onClick={() => navigate("/golden-bell", { replace: true })}
@@ -556,8 +570,8 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
     );
   }
 
-  const isTimeLow = Boolean(question) && remainingSeconds <= 5;
-  const isAnswerLocked = isSendingAnswer || (hasSelected && !canChangeAnswer) || isEliminated || isQuestionClosed || isWaitingForNextQuestion || socketStatus !== "connected";
+  const isTimeLow = !isAwaitingStart && Boolean(question) && remainingSeconds <= 5;
+  const isAnswerLocked = isAwaitingStart || isSendingAnswer || (hasSelected && !canChangeAnswer) || isEliminated || isQuestionClosed || isWaitingForNextQuestion || socketStatus !== "connected";
   const statusChipClass = displayedCurrentStudent?.status === "eliminated"
     ? "bg-red-100 text-red-700"
     : displayedCurrentStudent?.status === "passed"
@@ -642,6 +656,12 @@ const GoldenBellRoom = ({ roomId, previewRoom }) => {
                 textClassName: "text-lg font-semibold leading-snug sm:text-xl md:text-2xl",
               })}
             </section>
+
+            {isAwaitingStart && (
+              <p role="status" className="shrink-0 text-center text-sm font-semibold text-amber-800">
+                Chờ giáo viên bắt đầu tính giờ
+              </p>
+            )}
 
             <div className={`grid min-h-0 flex-1 auto-rows-fr gap-2 sm:grid-cols-2 sm:gap-3 ${hasImageAnswers ? "grid-cols-2" : "grid-cols-1"}`}>
               {answers.length === 0 ? (
