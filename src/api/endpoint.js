@@ -9,6 +9,9 @@ export const API = {
   ADMIN: {
     ZONE: `${API_BASE_URL}/zone`,
     SCHOOL: `${API_BASE_URL}/school`,
+    SUBJECT: `${API_BASE_URL}/subject`,
+    SCHOOL_CLASS_SUBJECTS: `${API_BASE_URL}/student-group/subjects`,
+    CLASS_SUBJECTS: (id) => `${API_BASE_URL}/student-group/${encodeURIComponent(id)}/subjects`,
     EXAM_SET: `${API_BASE_URL}/exam-set`,
     EXAM_SET_DETAIL: (id) => `${API_BASE_URL}/exam-set/${encodeURIComponent(id)}`,
     QUESTION_BANK_QUESTIONS: (id) => `${API_BASE_URL}/question-bank/${encodeURIComponent(id)}/questions`,

@@ -67,6 +67,44 @@ export const listAdminZoneOptions = async (signal) => {
   return zones.sort((first, second) => first.name.localeCompare(second.name, "vi"));
 };
 
+export const listAdminSubjectOptions = async (signal) => {
+  const subjects = [];
+  let page = 1;
+  let result;
+  do {
+    const query = new URLSearchParams({ page, size: 100 });
+    const response = await adminRequest(`${API.ADMIN.SUBJECT}?${query}`, { signal });
+    result = normalizeAdminPagination(response);
+    subjects.push(...result.rows);
+    page += 1;
+  } while (page <= result.pageCount);
+
+  return subjects;
+};
+
+export const listAdminSchoolClasses = async (schoolId, signal) => {
+  const query = new URLSearchParams({ schoolId });
+  const response = await adminRequest(`${API.ADMIN.SCHOOL_CLASS_SUBJECTS}?${query}`, { signal });
+  const classes = response?.data;
+  if (!Array.isArray(classes) || classes.some((record) => !Array.isArray(record?.subjects))) {
+    throw new Error("Dữ liệu danh sách lớp từ máy chủ không hợp lệ.");
+  }
+  return classes;
+};
+
+export const updateAdminClassSubjects = async (id, subjectIds, signal) => {
+  const response = await adminRequest(API.ADMIN.CLASS_SUBJECTS(id), {
+    method: "PUT",
+    body: JSON.stringify({ subjectIds }),
+    signal,
+  });
+  const record = response?.data;
+  if (record?.id !== id || !Array.isArray(record.subjects)) {
+    throw new Error("Dữ liệu lớp sau khi lưu không hợp lệ.");
+  }
+  return record;
+};
+
 // Lấy toàn bộ bộ đề (duyệt hết các trang) để tìm đề chưa phân loại
 export const listAllAdminExamSets = async (signal) => {
   const examSets = [];

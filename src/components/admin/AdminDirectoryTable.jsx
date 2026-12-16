@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { listAdminZoneOptions } from "../../api/admin";
 import AdminDirectoryDialog from "./AdminDirectoryDialog";
+import AdminSchoolClassesDialog from "./AdminSchoolClassesDialog";
 
 const buttonClass = "rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50";
 const inputClass = "min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-emerald-600";
@@ -144,6 +145,7 @@ export default function AdminDirectoryTable({ resource, isSchool }) {
                     {isSchool && <td className="max-w-56 px-4 py-3 wrap-anywhere">{record.zoneName || "Chưa có khu vực"}</td>}
                     {isSchool && <td className="max-w-64 px-4 py-3 wrap-anywhere">{record.address || "Chưa có địa chỉ"}</td>}
                     <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {isSchool && <button type="button" aria-label={`Lớp và môn của ${record.name}`} className="rounded px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-100" onClick={() => setDialog({ action: "classes", record })}>Lớp &amp; môn</button>}
                       <button type="button" disabled={!canEdit} aria-label={`Sửa ${record.name}`} className="rounded px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50" onClick={() => setDialog({ action: "edit", record })}>Sửa</button>
                       <button type="button" aria-label={`Xóa ${record.name}`} className="rounded px-2 py-1 font-semibold text-red-700 hover:bg-red-50" onClick={() => setDialog({ action: "delete", record })}>Xóa</button>
                     </td>
@@ -167,7 +169,10 @@ export default function AdminDirectoryTable({ resource, isSchool }) {
         </>
       )}
 
-      {dialog && (
+      {dialog?.action === "classes" && (
+        <AdminSchoolClassesDialog school={dialog.record} onClose={() => setDialog(null)} />
+      )}
+      {dialog && dialog.action !== "classes" && (
         <AdminDirectoryDialog
           {...dialog}
           resource={resource}
