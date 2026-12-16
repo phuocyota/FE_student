@@ -101,6 +101,18 @@ export const updateAdminQuestionDifficulty = (id, difficulty) =>
     body: JSON.stringify({ difficulty }),
   });
 
+export const updateAdminQuestionContent = (id, content) =>
+  adminRequest(API.ADMIN.QUESTION_DETAIL(id), {
+    method: "PATCH",
+    body: JSON.stringify({ content }),
+  });
+
+export const updateAdminAnswerContent = (id, content) =>
+  adminRequest(API.ADMIN.ANSWER_DETAIL(id), {
+    method: "PATCH",
+    body: JSON.stringify({ content }),
+  });
+
 // Xoá toàn bộ câu hỏi, đáp án, phần của một đề (đề vẫn nằm trong bộ đề)
 export const removeAdminQuestionBankResource = (id) =>
   adminRequest(API.ADMIN.QUESTION_BANK_RESOURCE(id), { method: "DELETE" });

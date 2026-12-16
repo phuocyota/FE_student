@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, FileUp, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileUp, Pencil, Trash2 } from "lucide-react";
 import { buildAssetUrl } from "../../api/client";
 import {
   getAdminExamSetDetail,
   getAdminQuestionBankQuestions,
   importAdminQuestionBankPdf,
   removeAdminQuestionBankResource,
+  updateAdminAnswerContent,
+  updateAdminQuestionContent,
   updateAdminQuestionDifficulty,
 } from "../../api/admin";
 import { getQuestionAnswerOptions } from "../../utils/questionContent";
@@ -41,9 +43,13 @@ function QuestionItem({ question, index }) {
   const [difficulty, setDifficulty] = useState(question.difficulty ?? "EASY");
   const [isSavingDifficulty, setIsSavingDifficulty] = useState(false);
   const [difficultyError, setDifficultyError] = useState("");
+  const [savedContent, setSavedContent] = useState(() => new Map());
+  const [drafts, setDrafts] = useState(null);
+  const [isSavingContent, setIsSavingContent] = useState(false);
+  const [contentError, setContentError] = useState("");
 
   const handleDifficultyChange = async (nextDifficulty) => {
-    if (isSavingDifficulty || nextDifficulty === difficulty) return;
+    if (isSavingDifficulty || isSavingContent || nextDifficulty === difficulty) return;
     setIsSavingDifficulty(true);
     setDifficulty(nextDifficulty);
     setDifficultyError("");
@@ -57,12 +63,90 @@ function QuestionItem({ question, index }) {
     }
   };
 
-  const answers = getQuestionAnswerOptions(question);
   const answersById = new Map((question.answers || []).map((answer) => [answer.id, answer]));
+  const answers = getQuestionAnswerOptions(question).map((answer) => ({
+    answer,
+    parts: buildAnswerParts(answer, answersById),
+  }));
   // API mới trả "chain" gồm phần gốc + các phần nối tiếp (thường là hình ảnh của câu hỏi)
   const questionParts = question.chain?.length > 0
     ? question.chain
     : [{ id: question.id, contentType: question.contentType, content: question.content }];
+  const textParts = new Map();
+  for (const [kind, parts, updateContent] of [
+    ["question", questionParts, updateAdminQuestionContent],
+    ["answer", answers.flatMap(({ parts }) => parts), updateAdminAnswerContent],
+  ]) {
+    for (const part of parts) {
+      if (part.contentType !== "IMAGE" && part.contentType !== "AUDIO") {
+        textParts.set(`${kind}-${part.id}`, { part, updateContent });
+      }
+    }
+  }
+
+  const getSavedContent = (key, part) => savedContent.get(key) ?? part.content ?? "";
+
+  const startEditing = () => {
+    setDrafts(new Map(Array.from(textParts, ([key, { part }]) => [key, getSavedContent(key, part)])));
+  };
+
+  const closeEditor = () => {
+    setDrafts(null);
+    setContentError("");
+  };
+
+  const handleSaveContent = async () => {
+    if (!drafts || isSavingContent || isSavingDifficulty) return;
+    const changes = Array.from(textParts).filter(([key, { part }]) =>
+      drafts.get(key) !== getSavedContent(key, part));
+    if (changes.length === 0) {
+      closeEditor();
+      return;
+    }
+    if (changes.some(([key]) => !drafts.get(key).trim())) {
+      setContentError("Nội dung không được để trống hoặc chỉ chứa khoảng trắng.");
+      return;
+    }
+
+    setIsSavingContent(true);
+    setContentError("");
+    try {
+      for (const [key, { part, updateContent }] of changes) {
+        const content = drafts.get(key);
+        await updateContent(part.id, content);
+        // Ghi nhận từng phần đã lưu để có thể thử lại hoặc huỷ sau khi gặp lỗi.
+        setSavedContent((current) => new Map(current).set(key, content));
+      }
+      closeEditor();
+    } catch (error) {
+      setContentError(error.message ? `Không thể lưu nội dung. ${error.message}` : "Không thể lưu nội dung.");
+    } finally {
+      setIsSavingContent(false);
+    }
+  };
+
+  const renderPart = (part, kind, label, className) => {
+    const key = `${kind}-${part.id}`;
+    if (!drafts?.has(key)) {
+      return <Content key={part.id} type={part.contentType} value={getSavedContent(key, part)} className={className} />;
+    }
+    return (
+      <label key={part.id} className="block space-y-1 text-sm font-semibold text-slate-700">
+        <span>{label}</span>
+        <textarea
+          value={drafts.get(key)}
+          onChange={(event) => {
+            const content = event.target.value;
+            setDrafts((current) => new Map(current).set(key, content));
+          }}
+          disabled={isSavingContent}
+          rows={3}
+          className="block w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-normal text-slate-900 disabled:opacity-60"
+        />
+      </label>
+    );
+  };
+
   return (
     <li className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -75,7 +159,7 @@ function QuestionItem({ question, index }) {
               key={value}
               type="button"
               aria-pressed={difficulty === value}
-              disabled={isSavingDifficulty}
+              disabled={isSavingDifficulty || isSavingContent}
               onClick={() => handleDifficultyChange(value)}
               className={`rounded px-2 py-0.5 font-semibold disabled:cursor-wait ${difficulty === value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-200"}`}
             >
@@ -84,29 +168,62 @@ function QuestionItem({ question, index }) {
           ))}
         </div>
         {difficultyError && <span role="alert" className="text-red-700">{difficultyError}</span>}
+        {textParts.size > 0 && !drafts && (
+          <button
+            type="button"
+            onClick={startEditing}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <Pencil aria-hidden="true" size={14} />
+            Sửa chữ
+          </button>
+        )}
       </div>
       <div className="space-y-2">
-        {questionParts.map((part) => (
-          <Content key={part.id} type={part.contentType} value={part.content} className="text-sm text-slate-900" />
+        {questionParts.map((part, partIndex) => renderPart(
+          part, "question", `Câu ${index + 1} · Phần ${partIndex + 1}`, "text-sm text-slate-900",
         ))}
       </div>
       {answers.length > 0 && (
         <ol className="mt-3 space-y-2">
-          {answers.map((answer, answerIndex) => (
+          {answers.map(({ answer, parts }, answerIndex) => (
             <li
               key={answer.id}
               className={`flex items-start gap-2 rounded border px-3 py-2 text-sm ${answer.isCorrect ? "border-emerald-400 bg-emerald-50" : "border-slate-200"}`}
             >
               <span className="font-semibold text-slate-600">{String.fromCharCode(65 + answerIndex)}.</span>
               <div className="min-w-0 flex-1 space-y-1">
-                {buildAnswerParts(answer, answersById).map((part) => (
-                  <Content key={part.id} type={part.contentType} value={part.content} />
+                {parts.map((part, partIndex) => renderPart(
+                  part, "answer", `Câu ${index + 1} · Đáp án ${String.fromCharCode(65 + answerIndex)} · Phần ${partIndex + 1}`,
                 ))}
               </div>
               {answer.isCorrect && <CheckCircle2 aria-label="Đáp án đúng" className="shrink-0 text-emerald-700" size={18} />}
             </li>
           ))}
         </ol>
+      )}
+      {drafts && (
+        <div className="mt-3 space-y-2">
+          {contentError && <p role="alert" className="text-sm text-red-700">{contentError}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isSavingContent || isSavingDifficulty}
+              onClick={handleSaveContent}
+              className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {isSavingContent ? "Đang lưu…" : "Lưu"}
+            </button>
+            <button
+              type="button"
+              disabled={isSavingContent}
+              onClick={closeEditor}
+              className="rounded-md border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              Huỷ
+            </button>
+          </div>
+        </div>
       )}
     </li>
   );
