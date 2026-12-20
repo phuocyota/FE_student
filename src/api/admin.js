@@ -151,6 +151,12 @@ export const updateAdminAnswerContent = (id, content) =>
     body: JSON.stringify({ content }),
   });
 
+export const updateAdminAnswerCorrect = (id, isCorrect) =>
+  adminRequest(API.ADMIN.ANSWER_DETAIL(id), {
+    method: "PATCH",
+    body: JSON.stringify({ isCorrect }),
+  });
+
 // Xoá toàn bộ câu hỏi, đáp án, phần của một đề (đề vẫn nằm trong bộ đề)
 export const removeAdminQuestionBankResource = (id) =>
   adminRequest(API.ADMIN.QUESTION_BANK_RESOURCE(id), { method: "DELETE" });

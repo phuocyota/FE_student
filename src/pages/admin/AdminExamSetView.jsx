@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, FileUp, Pencil, Trash2 } from "lucide-react";
 import { buildAssetUrl } from "../../api/client";
@@ -8,9 +8,11 @@ import {
   importAdminQuestionBankPdf,
   removeAdminQuestionBankResource,
   updateAdminAnswerContent,
+  updateAdminAnswerCorrect,
   updateAdminQuestionContent,
   updateAdminQuestionDifficulty,
 } from "../../api/admin";
+import { createCorrectAnswerDraft, planCorrectAnswerChanges } from "../../utils/adminAnswerCorrect";
 import { getQuestionAnswerOptions } from "../../utils/questionContent";
 import GuideLink from "../../components/guide/GuideLink";
 
@@ -44,9 +46,12 @@ function QuestionItem({ question, index }) {
   const [isSavingDifficulty, setIsSavingDifficulty] = useState(false);
   const [difficultyError, setDifficultyError] = useState("");
   const [savedContent, setSavedContent] = useState(() => new Map());
+  const [savedCorrectness, setSavedCorrectness] = useState(() => new Map());
   const [drafts, setDrafts] = useState(null);
+  const [draftCorrectIds, setDraftCorrectIds] = useState(null);
   const [isSavingContent, setIsSavingContent] = useState(false);
   const [contentError, setContentError] = useState("");
+  const correctAnswerGroup = useId();
 
   const handleDifficultyChange = async (nextDifficulty) => {
     if (isSavingDifficulty || isSavingContent || nextDifficulty === difficulty) return;
@@ -68,6 +73,12 @@ function QuestionItem({ question, index }) {
     answer,
     parts: buildAnswerParts(answer, answersById),
   }));
+  const isSingleChoice = question.type === "SINGLE_CHOICE";
+  const canEditCorrectness = answers.length > 0 && (isSingleChoice || question.type === "MULTIPLE_CHOICE");
+  const editingCorrectness = Boolean(drafts) && canEditCorrectness;
+  const savedCorrectIds = new Set(answers
+    .filter(({ answer }) => savedCorrectness.get(answer.id) ?? answer.isCorrect)
+    .map(({ answer }) => answer.id));
   // API mới trả "chain" gồm phần gốc + các phần nối tiếp (thường là hình ảnh của câu hỏi)
   const questionParts = question.chain?.length > 0
     ? question.chain
@@ -88,10 +99,14 @@ function QuestionItem({ question, index }) {
 
   const startEditing = () => {
     setDrafts(new Map(Array.from(textParts, ([key, { part }]) => [key, getSavedContent(key, part)])));
+    if (canEditCorrectness) {
+      setDraftCorrectIds(createCorrectAnswerDraft(question.type, savedCorrectIds));
+    }
   };
 
   const closeEditor = () => {
     setDrafts(null);
+    setDraftCorrectIds(null);
     setContentError("");
   };
 
@@ -99,7 +114,13 @@ function QuestionItem({ question, index }) {
     if (!drafts || isSavingContent || isSavingDifficulty) return;
     const changes = Array.from(textParts).filter(([key, { part }]) =>
       drafts.get(key) !== getSavedContent(key, part));
-    if (changes.length === 0) {
+    const { changes: correctChanges, error: correctError } =
+      planCorrectAnswerChanges(question.type, savedCorrectIds, draftCorrectIds);
+    if (correctError) {
+      setContentError(correctError);
+      return;
+    }
+    if (changes.length === 0 && correctChanges.length === 0) {
       closeEditor();
       return;
     }
@@ -117,12 +138,26 @@ function QuestionItem({ question, index }) {
         // Ghi nhận từng phần đã lưu để có thể thử lại hoặc huỷ sau khi gặp lỗi.
         setSavedContent((current) => new Map(current).set(key, content));
       }
+      for (const { id, isCorrect } of correctChanges) {
+        await updateAdminAnswerCorrect(id, isCorrect);
+        setSavedCorrectness((current) => new Map(current).set(id, isCorrect));
+      }
       closeEditor();
     } catch (error) {
-      setContentError(error.message ? `Không thể lưu nội dung. ${error.message}` : "Không thể lưu nội dung.");
+      setContentError(error.message ? `Không thể lưu thay đổi. ${error.message}` : "Không thể lưu thay đổi.");
     } finally {
       setIsSavingContent(false);
     }
+  };
+
+  const changeCorrectAnswer = (id, checked) => {
+    setDraftCorrectIds((current) => {
+      if (isSingleChoice) return new Set([id]);
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   };
 
   const renderPart = (part, kind, label, className) => {
@@ -168,14 +203,14 @@ function QuestionItem({ question, index }) {
           ))}
         </div>
         {difficultyError && <span role="alert" className="text-red-700">{difficultyError}</span>}
-        {textParts.size > 0 && !drafts && (
+        {(textParts.size > 0 || canEditCorrectness) && !drafts && (
           <button
             type="button"
             onClick={startEditing}
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100"
           >
             <Pencil aria-hidden="true" size={14} />
-            Sửa chữ
+            Sửa
           </button>
         )}
       </div>
@@ -186,24 +221,45 @@ function QuestionItem({ question, index }) {
       </div>
       {answers.length > 0 && (
         <ol className="mt-3 space-y-2">
-          {answers.map(({ answer, parts }, answerIndex) => (
-            <li
-              key={answer.id}
-              className={`flex items-start gap-2 rounded border px-3 py-2 text-sm ${answer.isCorrect ? "border-emerald-400 bg-emerald-50" : "border-slate-200"}`}
-            >
-              <span className="font-semibold text-slate-600">{String.fromCharCode(65 + answerIndex)}.</span>
-              <div className="min-w-0 flex-1 space-y-1">
-                {parts.map((part, partIndex) => renderPart(
-                  part, "answer", `Câu ${index + 1} · Đáp án ${String.fromCharCode(65 + answerIndex)} · Phần ${partIndex + 1}`,
-                ))}
-              </div>
-              {answer.isCorrect && <CheckCircle2 aria-label="Đáp án đúng" className="shrink-0 text-emerald-700" size={18} />}
-            </li>
-          ))}
+          {answers.map(({ answer, parts }, answerIndex) => {
+            const letter = String.fromCharCode(65 + answerIndex);
+            const showCorrect = !editingCorrectness && savedCorrectIds.has(answer.id);
+            return (
+              <li
+                key={answer.id}
+                className={`flex items-start gap-2 rounded border px-3 py-2 text-sm ${showCorrect ? "border-emerald-400 bg-emerald-50" : "border-slate-200"}`}
+              >
+                <span className="font-semibold text-slate-600">{letter}.</span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  {parts.map((part, partIndex) => renderPart(
+                    part, "answer", `Câu ${index + 1} · Đáp án ${letter} · Phần ${partIndex + 1}`,
+                  ))}
+                  {editingCorrectness && (
+                    <label className="flex w-fit items-center gap-2 font-semibold text-slate-700">
+                      <input
+                        type={isSingleChoice ? "radio" : "checkbox"}
+                        name={isSingleChoice ? correctAnswerGroup : undefined}
+                        aria-label={`Đáp án đúng · Câu ${index + 1} · Đáp án ${letter}`}
+                        checked={draftCorrectIds?.has(answer.id) ?? false}
+                        disabled={isSavingContent}
+                        onChange={(event) => changeCorrectAnswer(answer.id, event.target.checked)}
+                        className="accent-emerald-700"
+                      />
+                      Đáp án đúng
+                    </label>
+                  )}
+                </div>
+                {showCorrect && <CheckCircle2 aria-label="Đáp án đúng" className="shrink-0 text-emerald-700" size={18} />}
+              </li>
+            );
+          })}
         </ol>
       )}
       {drafts && (
         <div className="mt-3 space-y-2">
+          {editingCorrectness && (
+            <p className="text-sm text-slate-500">Thay đổi đáp án chỉ áp dụng cho bài nộp sau khi lưu. Bài đã nộp sẽ giữ nguyên điểm.</p>
+          )}
           {contentError && <p role="alert" className="text-sm text-red-700">{contentError}</p>}
           <div className="flex flex-wrap gap-2">
             <button
