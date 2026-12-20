@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, Headphones } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock3, Headphones } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import mockExamData from "../datas/mockExamData";
 import { submitAttempt } from "../api/attempt";
 import { buildAssetUrl } from "../api/client";
+import { buildExamAnswers, isAnswered } from "../utils/examAnswers";
 import bellSound from "../assets/bell.mp3";
 
 const ConfirmModal = ({ title, description, cancelLabel, confirmLabel = "Nộp bài", onCancel, onConfirm }) => (
@@ -61,8 +62,11 @@ const ExamDoing = ({ preview }) => {
   const currentGroup = questionGroups[selectedGroupIndex] || questionGroups[0];
   const visibleQuestions = currentGroup?.questions || [];
   const hasSections = questionGroups.some((group) => group.sectionId);
-  const answeredCount = questions.filter((question) => answers[question.id]).length;
-  const groupAnsweredCount = visibleQuestions.filter((question) => answers[question.id]).length;
+  const answeredIds = useMemo(() => new Set(
+    questions.filter((question) => isAnswered(question, answers[question.id])).map((question) => question.id)
+  ), [questions, answers]);
+  const answeredCount = answeredIds.size;
+  const groupAnsweredCount = visibleQuestions.filter((question) => answeredIds.has(question.id)).length;
 
   const totalTime = mockExamData.duration * 60;
   const [timeLeft, setTimeLeft] = useState(totalTime);
@@ -105,14 +109,13 @@ const ExamDoing = ({ preview }) => {
     window.requestAnimationFrame(() => document.getElementById("exam-content")?.scrollTo({ top: 0, behavior: "smooth" }));
   };
 
-  const handleSelect = (question, answerIndex) => {
-    const label = String.fromCharCode(65 + answerIndex);
-    setAnswers((current) => ({ ...current, [question.id]: `${question.orderNo}${label}` }));
+  const setAnswer = (questionId, value) => {
+    setAnswers((current) => ({ ...current, [questionId]: value }));
   };
 
   const handleSubmit = async () => {
     try {
-      const response = await submitAttempt(attemptId, Object.values(answers));
+      const response = await submitAttempt(attemptId, buildExamAnswers(questions, answers));
       const data = response?.data || response;
       const total = data.fullScore ?? questions.reduce(
         (sum, question) => sum + Number(question.points || 0),
@@ -147,7 +150,99 @@ const ExamDoing = ({ preview }) => {
     return null;
   });
 
-  const renderAnswer = (answer) => renderContent(answer.chain?.length ? answer.chain : [{ id: answer.id, contentType: answer.contentType, content: answer.content }]);
+  const renderNode = (node) => renderContent(node.chain?.length ? node.chain : [node]);
+
+  const renderOptions = (question) => {
+    const value = answers[question.id];
+    const meta = question.chain?.[0]?.meta;
+    const onChange = (next) => setAnswer(question.id, next);
+
+    if (question.type === "TEXT_INPUT") {
+      return (
+        <input
+          type="text"
+          aria-label={`Đáp án câu ${question.orderNo}`}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="Nhập câu trả lời"
+          value={value ?? ""}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-300 p-3 text-base focus:border-emerald-600 focus:outline-emerald-600"
+        />
+      );
+    }
+
+    if (question.type === "MATCHING") {
+      return (
+        <div translate="no" className="notranslate space-y-3">
+          {(meta?.leftItems ?? []).map(({ key, text }) => (
+            <label key={key} className="grid grid-cols-2 items-center gap-3">
+              <span className="break-words font-medium">{key}. {text}</span>
+              <select
+                value={value?.[key] ?? ""}
+                onChange={(event) => onChange({ ...value, [key]: event.target.value })}
+                className="min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-base focus:outline-emerald-600"
+              >
+                <option value="">Chọn cột B</option>
+                {(meta?.rightItems ?? []).map((item) => (
+                  <option key={item.key} value={item.key}>{item.key}. {item.text}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      );
+    }
+
+    if (question.type === "ORDERING") {
+      const items = meta?.items ?? [];
+      const keys = value ?? [];
+      return (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">Bấm từng mục để sắp xếp. Bấm lại trong hàng đáp án để bỏ.</p>
+          <div translate="no" className="notranslate flex min-h-16 flex-wrap gap-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 p-2">
+            {keys.map((key) => (
+              <button key={key} type="button" onClick={() => onChange(keys.filter((itemKey) => itemKey !== key))} className="max-w-full break-words rounded-lg bg-emerald-700 px-3 py-2.5 font-semibold text-white">
+                {items.find((item) => item.key === key)?.text}
+              </button>
+            ))}
+          </div>
+          <div translate="no" className="notranslate flex flex-wrap gap-2">
+            {items.map(({ key, text }) => (
+              <button key={key} type="button" disabled={keys.includes(key)} onClick={() => onChange([...keys, key])} className="max-w-full break-words rounded-lg border border-slate-300 px-3 py-2.5 font-medium enabled:hover:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-400">
+                {text}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const multiple = question.type === "MULTIPLE_CHOICE";
+    return (
+      <div className="space-y-3">
+        {multiple && <p className="text-sm font-medium text-emerald-700">Chọn tất cả đáp án đúng</p>}
+        {(question.answers ?? []).map((answer, index) => {
+          const label = String.fromCharCode(65 + index);
+          const selected = multiple ? (value ?? []).includes(answer.id) : value === answer.id;
+          const select = () => {
+            if (!multiple) return onChange(answer.id);
+            onChange(selected ? value.filter((id) => id !== answer.id) : [...(value ?? []), answer.id]);
+          };
+          return (
+            <button key={answer.id} type="button" aria-pressed={selected} onClick={select} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${selected ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 hover:border-emerald-300 hover:bg-slate-50"}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center font-bold ${multiple ? "rounded-lg border" : "rounded-full"} ${selected ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"}`}>
+                {multiple && selected ? <Check size={20} aria-label={label} /> : label}
+              </span>
+              <span translate="no" className="notranslate min-w-0 flex-1 pt-1">{renderNode(answer)}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden bg-slate-100">
@@ -170,7 +265,7 @@ const ExamDoing = ({ preview }) => {
         <nav className="border-b border-slate-200 bg-white px-4 py-3">
           <div className="mx-auto flex max-w-[1440px] gap-2 overflow-x-auto pb-1">
             {questionGroups.map((group, index) => {
-              const completed = group.questions.filter((question) => answers[question.id]).length;
+              const completed = group.questions.filter((question) => answeredIds.has(question.id)).length;
               return (
                 <button key={group.key} type="button" onClick={() => selectGroup(index)} className={`shrink-0 rounded-xl border px-4 py-2.5 text-left transition ${selectedGroupIndex === index ? "border-emerald-600 bg-emerald-600 text-white shadow-sm" : "border-slate-200 text-slate-600 hover:border-emerald-300"}`}>
                   <span className="block text-xs font-bold uppercase tracking-wide opacity-75">Phần {index + 1}</span>
@@ -184,9 +279,9 @@ const ExamDoing = ({ preview }) => {
       )}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <main id="exam-content" className="flex-1 overflow-y-auto px-4 py-5 md:px-6 md:py-7">
+        <main id="exam-content" className="min-w-0 flex-1 overflow-y-auto px-4 py-5 md:px-6 md:py-7">
           <div className="mx-auto max-w-3xl space-y-5">
-            {hasSections && (
+            {(hasSections || currentGroup.instruction || currentGroup.meta?.audio?.path) && (
               <section className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
                 <div className="bg-gradient-to-r from-emerald-800 to-emerald-600 p-5 text-white md:p-6">
                   <div className="flex items-start justify-between gap-4">
@@ -196,8 +291,12 @@ const ExamDoing = ({ preview }) => {
                     </div>
                     <span className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">{groupAnsweredCount}/{visibleQuestions.length} câu</span>
                   </div>
-                  {currentGroup.instruction && <p className="mt-3 max-w-2xl leading-6 text-emerald-50">{currentGroup.instruction}</p>}
                 </div>
+                {currentGroup.instruction && (
+                  <p translate="no" className="notranslate whitespace-pre-line break-words p-5 text-base leading-7 text-slate-800 md:p-6">
+                    {currentGroup.instruction}
+                  </p>
+                )}
                 {currentGroup.meta?.audio?.path && (
                   <div className="flex flex-col gap-3 bg-emerald-50 p-4 sm:flex-row sm:items-center">
                     <div className="flex items-center gap-2 font-semibold text-emerald-900"><Headphones size={20} />{currentGroup.meta.audio.label || "Audio của phần"}</div>
@@ -211,21 +310,10 @@ const ExamDoing = ({ preview }) => {
               <article key={question.id} ref={(element) => { questionRefs.current[question.id] = element; }} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
                 <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-800">Câu {question.orderNo}</span>
-                  {answers[question.id] && <span className="text-xs font-semibold text-emerald-600">Đã trả lời</span>}
+                  {answeredIds.has(question.id) && <span className="text-xs font-semibold text-emerald-600">Đã trả lời</span>}
                 </div>
-                <div translate="no" className="notranslate mb-6 text-lg font-medium leading-7 text-slate-900">{renderContent(question.chain)}</div>
-                <div className="space-y-3">
-                  {(question.answers || []).map((answer, answerIndex) => {
-                    const label = String.fromCharCode(65 + answerIndex);
-                    const selected = answers[question.id] === `${question.orderNo}${label}`;
-                    return (
-                      <button key={answer.id} type="button" onClick={() => handleSelect(question, answerIndex)} className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition ${selected ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-slate-200 hover:border-emerald-300 hover:bg-slate-50"}`}>
-                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ${selected ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"}`}>{label}</span>
-                        <span translate="no" className="notranslate min-w-0 flex-1 pt-1">{renderAnswer(answer)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <div translate="no" className="notranslate mb-6 text-lg font-medium leading-7 text-slate-900">{renderNode(question)}</div>
+                {renderOptions(question)}
               </article>
             ))}
 
@@ -252,7 +340,7 @@ const ExamDoing = ({ preview }) => {
             <h2 className="mb-4 font-bold text-slate-900">{currentGroup.title || "Danh sách câu hỏi"}</h2>
             <div className="grid grid-cols-5 gap-2">
               {visibleQuestions.map((question) => (
-                <button key={question.id} type="button" onClick={() => questionRefs.current[question.id]?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`h-10 rounded-lg text-sm font-bold ${answers[question.id] ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>{question.orderNo}</button>
+                <button key={question.id} type="button" onClick={() => questionRefs.current[question.id]?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`h-10 rounded-lg text-sm font-bold ${answeredIds.has(question.id) ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>{question.orderNo}</button>
               ))}
             </div>
           </div>
