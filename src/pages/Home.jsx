@@ -10,12 +10,12 @@ const SubjectImage = ({ image, alt }) => {
 
   if (!image) {
     return (
-      <div className="w-38 h-20 rounded-lg bg-gray-100" />
+      <div className="h-28 w-44 shrink-0 rounded-lg bg-gray-100 sm:h-32 sm:w-56" />
     );
   }
 
   return (
-    <div className="relative w-38 h-20 rounded-lg overflow-hidden bg-gray-100">
+    <div className="relative h-28 w-44 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-32 sm:w-56">
       {!isLoaded && (
         <div className="absolute inset-0 animate-pulse bg-gray-100" />
       )}
@@ -27,7 +27,7 @@ const SubjectImage = ({ image, alt }) => {
         decoding="async"
         onLoad={() => setIsLoaded(true)}
         onError={() => setIsLoaded(true)}
-        className={`w-38 h-20 object-cover rounded-lg transition-opacity duration-200 ${isLoaded ? "opacity-100" : "opacity-0"
+        className={`h-full w-full object-contain rounded-lg transition-opacity duration-200 ${isLoaded ? "opacity-100" : "opacity-0"
           }`}
       />
     </div>
